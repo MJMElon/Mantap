@@ -9635,7 +9635,7 @@ function userToRow(u) {
 // offline) so the User Management screen still shows something.
 async function fetchUsersFromSupabase() {
     try {
-        const { data, error } = await supabaseClient.from(USERS_TABLE).select('*');
+        const { data, error } = await supabaseClient.from(USERS_TABLE).select('id,name,email,estates,permissions,status,last_active');
         if (error) throw error;
         const users = (data || []).map(rowToUser);
         saveUsersCache(users);
@@ -9651,7 +9651,7 @@ async function fetchUsersFromSupabase() {
 async function fetchUserByEmail(email) {
     try {
         const { data, error } = await supabaseClient
-            .from(USERS_TABLE).select('*').eq('email', email).maybeSingle();
+            .from(USERS_TABLE).select('id,name,email,estates,permissions,status,last_active').eq('email', email).maybeSingle();
         if (error) throw error;
         return data ? rowToUser(data) : null;
     } catch (err) {

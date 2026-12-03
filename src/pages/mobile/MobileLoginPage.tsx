@@ -65,7 +65,7 @@ export function MobileLoginPage() {
             {busy ? t('signing_in') : t('sign_in')}
           </button>
           <p className="err" id="loginErr">{error}</p>
-          {!isDemo && <a className="btn intranet" href={INTRANET_URL}>{t('sign_in_intranet')}</a>}
+          {!isDemo && <a className="btn intranet" href={`${INTRANET_URL}?gw_open=mantap`}>{t('sign_in_intranet')}</a>}
         </form>
       </main>
     </div>

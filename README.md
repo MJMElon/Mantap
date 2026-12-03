@@ -46,8 +46,14 @@ src/
       WorkersPage.tsx        worker list: search, estate filter, actions
       WorkerDialog.tsx       add / edit worker (estates, Stock access)
       MobileDemoPage.tsx     phone-sized preview of the worker side
-public/stock/                Stock module (legacy worker view of the Stock app;
-                             replaced when the Stock app is rebuilt in React)
+public/stock/                Stock and Rainfall phone screens (data in the PORT project)
+machinery/                   Machinery phone screens (Worker CMMS, moved from CMMS 2 /
+                             repo MJM-Machinery-Portal): Diesel Usage Record, Machine
+                             Service & Maintenance. Own page at /Mantap/machinery/#/app,
+                             built with Tailwind (tailwind.config.js covers only this
+                             folder). Data, Edge Functions and SQL stay in the CMMS 2
+                             project; sign-in is CMMS 2's (through MJM Intranet), shared
+                             because both sites are on mjmelon.github.io.
 supabase/
   functions/mantap-worker-auth    worker sign-in (password checked on the server,
                                   5 wrong tries → 15-minute lock) and "me" refresh

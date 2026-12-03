@@ -52,4 +52,20 @@ export const MODULES: PortalModule[] = [
     href: `${import.meta.env.BASE_URL}stock/?module=rainfall`,
     allowed: (w) => stockAccess(w.permissions, 'mobile_rainfall') !== 'none',
   },
+  {
+    id: 'machinery',
+    icon: '🚜',
+    color: '#b45309',
+    name: { en: 'Machinery', ms: 'Jentera' },
+    desc: { en: 'Diesel record, repair and service requests', ms: 'Rekod diesel, baiki dan servis mesin' },
+    // Worker CMMS phone screens (machinery/ in this repo); data and sign-in are CMMS 2's.
+    href: `${import.meta.env.BASE_URL}machinery/#/app`,
+    // Intranet people (they sign in to CMMS 2 through the Intranet), and anyone signed in to CMMS 2 on this phone.
+    allowed: (w) => !!w.preview || hasMachinerySignIn(),
+  },
 ];
+
+/** A CMMS 2 sign-in is stored on this phone (same site address, key 'mjm-portal-auth'). */
+function hasMachinerySignIn(): boolean {
+  try { return !!localStorage.getItem('mjm-portal-auth'); } catch { return false; }
+}

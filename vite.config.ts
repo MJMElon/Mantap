@@ -5,5 +5,14 @@ import react from '@vitejs/plugin-react';
 export default defineConfig({
   base: '/Mantap/',
   plugins: [react()],
-  build: { sourcemap: false },
+  build: {
+    sourcemap: false,
+    // Two pages: the Mantap app, and Machinery (Worker CMMS phone screens) at /Mantap/machinery/
+    rollupOptions: {
+      input: {
+        main: 'index.html',
+        machinery: 'machinery/index.html',
+      },
+    },
+  },
 });

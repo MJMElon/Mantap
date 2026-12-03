@@ -41,17 +41,25 @@ export function MobileHomePage() {
   }, [navigate]);
 
   // Preview without a location yet (e.g. opened before the companies were known): fill it in
+  // Also keeps the session that Stock / Rainfall read on the company this page shows
+  // (it is kept per device, the company per tab): they open on the same company.
   useEffect(() => {
     if (me && worker?.preview && me.name && me.name !== worker.name) { const w = updateWorker({ name: me.name }); if (w) setWorker(w); } // name changed in PORT
-    if (!me || !worker?.preview || (!damaged && worker.estates.length && worker.estate)) return;
+    if (!me || !worker?.preview) return;
+    const co = portCompany();
+    const sameCo = !!worker.company_id && (!co || co.id === worker.company_id) && (me.companies ?? []).some((c) => c.id === worker.company_id);
+    if (!damaged && sameCo && worker.estates.length && worker.estate) { if (!co) setPortCompany({ id: worker.company_id!, name: worker.company_name || '' }); return; }
     setWorker(previewWorkerFromAdmin(me));
   }, [me]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!worker) return <Navigate to="/m" replace />;
 
   const modules = MODULES.filter((m) => m.allowed(worker));
-  const company = portCompany();
   const companies = me?.companies ?? [];
+  const tabCo = portCompany();
+  const company = worker.preview && worker.company_id
+    ? (companies.find((c) => c.id === worker.company_id) ?? { id: worker.company_id, name: worker.company_name || '' })
+    : tabCo;
   const locations = worker.preview ? (company && me?.locations ? me.locations[company.id] ?? [] : []) : worker.estates;
   const location = worker.estate && locations.includes(worker.estate) ? worker.estate : locations[0] || '';
 
@@ -59,7 +67,7 @@ export function MobileHomePage() {
     const c = companies.find((x) => x.id === id); if (!c) return;
     setPortCompany(c);
     const locs = me?.locations?.[c.id] ?? [];
-    const w = updateWorker({ estates: locs.length ? locs : [c.name], estate: locs[0] || '' });
+    const w = updateWorker({ company_id: c.id, company_name: c.name, estates: locs.length ? locs : [c.name], estate: locs[0] || '' });
     if (w) setWorker(w);
   }
   function pickLocation(name: string) {

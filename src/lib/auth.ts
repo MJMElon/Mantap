@@ -17,13 +17,16 @@ export function previewWorkerFromAdmin(me: PortalMe): WorkerSession {
   // The company PORT opened us for; else the person's first company. Its locations
   // (from the Intranet) are the estates, so the Stock / Rainfall screens always
   // open on a location (never the empty "Select an Estate" screen).
+  const prev = getWorker();
   let co = portCompany();
-  if (!co && me.companies?.length) { co = { id: me.companies[0].id, name: me.companies[0].name }; setPortCompany(co); }
+  if (co && me.companies?.length && !me.companies.some((c) => c.id === co!.id)) co = null;
+  if (!co && prev?.preview && prev.company_id) co = me.companies?.find((c) => c.id === prev.company_id) ?? null; // last company chosen here
+  if (!co && me.companies?.length) co = { id: me.companies[0].id, name: me.companies[0].name };
+  if (co) setPortCompany(co);
   const locs = co ? (me.locations?.[co.id] ?? []).filter(Boolean) : [];
   const estates = locs.length ? locs : co ? [co.name] : [];
-  const prev = getWorker();
-  const estate = prev?.preview && prev.estate && estates.includes(prev.estate) ? prev.estate : estates[0] ?? '';
-  const w: WorkerSession = { id: 0, email: me.email, name: me.name, estates, estate, role: 'estate_user', permissions: {}, preview: true };
+  const estate = prev?.preview && prev.company_id === co?.id && prev.estate && estates.includes(prev.estate) ? prev.estate : estates[0] ?? '';
+  const w: WorkerSession = { id: 0, email: me.email, name: me.name, estates, estate, ...(co ? { company_id: co.id, company_name: co.name } : {}), role: 'estate_user', permissions: {}, preview: true };
   localStorage.setItem(WORKER_SESSION_KEY, JSON.stringify(w));
   return w;
 }

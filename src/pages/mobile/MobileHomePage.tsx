@@ -88,11 +88,11 @@ export function MobileHomePage() {
         <button className="bar-btn" type="button" aria-label={t('menu')} onClick={() => setDrawer(true)}>☰</button>
         <div className="brand-title">MANTAP</div>
         <div className="bar-right">
-          <LangToggle />
           <div className="profile-wrap">
             <button className="profile" type="button" title={worker.name} aria-label={worker.name} onClick={(e) => { e.stopPropagation(); setMenu((v) => !v); }}>{initial}</button>
             {menu && (
               <div className="menu" onClick={(e) => e.stopPropagation()}>
+                <div className="menu-lang"><span>{t('language')}</span><LangToggle /></div>
                 <button type="button" onClick={() => { setMenu(false); setProfile(true); }}>{t('worker_profile')}</button>
                 <button type="button" onClick={() => { setMenu(false); signOut(); }}>{t('sign_out')}</button>
               </div>

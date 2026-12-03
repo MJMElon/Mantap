@@ -4,7 +4,7 @@ import { LANG_KEY } from './config';
 const en = {
   portal: 'Worker Portal',
   login_title: 'Sign in',
-  login_sub: 'Use your User ID and password.',
+  sign_in_intranet: 'Sign in with MJM Intranet',
   user_id: 'User ID',
   password: 'Password',
   sign_in: 'Sign In',
@@ -123,7 +123,7 @@ type Dict = typeof en;
 const ms: Dict = {
   portal: 'Portal Pekerja',
   login_title: 'Log masuk',
-  login_sub: 'Gunakan ID Pengguna dan kata laluan anda.',
+  sign_in_intranet: 'Log masuk melalui MJM Intranet',
   user_id: 'ID Pengguna',
   password: 'Kata laluan',
   sign_in: 'Log Masuk',
@@ -241,6 +241,9 @@ const ms: Dict = {
 export type Lang = 'en' | 'ms';
 export type TextKey = keyof Dict;
 const DICTS: Record<Lang, Dict> = { en, ms };
+
+/** A text in one fixed language, whatever the person chose (the mobile sign-in page is always BM). */
+export const textIn = (lang: Lang, k: TextKey): string => DICTS[lang][k];
 
 export function isTextKey(k: string): k is TextKey {
   return k in en;

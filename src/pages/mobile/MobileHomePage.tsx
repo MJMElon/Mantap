@@ -60,8 +60,8 @@ export function MobileHomePage() {
             <button className="profile" type="button" title={worker.name} aria-label={worker.name} onClick={(e) => { e.stopPropagation(); setMenu((v) => !v); }}>{initial}</button>
             {menu && (
               <div className="menu" onClick={(e) => e.stopPropagation()}>
-                <button type="button" onClick={() => { setMenu(false); setProfile(true); }}>👷 {t('worker_profile')}</button>
-                <button type="button" onClick={() => { setMenu(false); signOut(); }}>⎋ {t('sign_out')}</button>
+                <button type="button" onClick={() => { setMenu(false); setProfile(true); }}>{t('worker_profile')}</button>
+                <button type="button" onClick={() => { setMenu(false); signOut(); }}>{t('sign_out')}</button>
               </div>
             )}
           </div>

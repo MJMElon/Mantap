@@ -1,14 +1,15 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { Brand } from '../../components/Brand';
-import { LangToggle } from '../../components/LangToggle';
 import { getWorker, portalMe, previewWorkerFromAdmin, signIn, signOutAdmin } from '../../lib/auth';
-import { useErrorText, useI18n } from '../../lib/i18n';
+import { INTRANET_URL } from '../../lib/config';
+import { isTextKey, textIn, type TextKey } from '../../lib/i18n';
 
-/** Mobile sign-in (workers with User ID + password). Also shown inside the web portal's Mobile View. */
+// The sign-in page is always in Bahasa Melayu, with no language switch
+const t = (k: TextKey) => textIn('ms', k);
+const errorText = (e: unknown) => { const code = e instanceof Error ? e.message : ''; return t(isTextKey(code) ? code : 'err_network'); };
+
+/** Mobile sign-in (workers with User ID + password, or through MJM Intranet). Also shown inside the web portal's Mobile View. */
 export function MobileLoginPage() {
-  const { t } = useI18n();
-  const errorText = useErrorText();
   const navigate = useNavigate();
   const [params] = useSearchParams();
   // The admin's Mobile Demo shows the worker side even when an admin is signed in.
@@ -47,12 +48,8 @@ export function MobileLoginPage() {
   return (
     <div className="login-page">
       <main className="login-card">
-        <div className="login-top">
-          <Brand />
-          <LangToggle />
-        </div>
+        <div className="login-brand">MANTAP</div>
         <h1>{t('login_title')}</h1>
-        <p className="sub">{t('login_sub')}</p>
         <form onSubmit={submit} autoComplete="on">
           <div className="field">
             <label className="label" htmlFor="uid">{t('user_id')}</label>
@@ -68,6 +65,7 @@ export function MobileLoginPage() {
             {busy ? t('signing_in') : t('sign_in')}
           </button>
           <p className="err" id="loginErr">{error}</p>
+          {!isDemo && <a className="btn intranet" href={INTRANET_URL}>{t('sign_in_intranet')}</a>}
         </form>
       </main>
     </div>

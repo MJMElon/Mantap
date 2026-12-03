@@ -110,12 +110,23 @@ async function intranetLocations(): Promise<{ locations: IntranetLoc[]; business
     return mdCache;
   } catch { return { locations: [], businesses: [] }; }
 }
-async function myCompanies(email: string): Promise<{ companies: { id: string; name: string }[]; locations: Record<string, string[]> }> {
+async function myCompanies(email: string, all = false): Promise<{ companies: { id: string; name: string }[]; locations: Record<string, string[]> }> {
   const db = serviceClient();
-  const { data: uc } = await db.from('port_user_companies').select('company_id').eq('email', email.toLowerCase());
-  const ids = [...new Set(((uc ?? []) as { company_id: string }[]).map((r) => r.company_id))];
-  if (!ids.length) return { companies: [], locations: {} };
-  const { data: cos } = await db.from('port_companies').select('id, code, name, is_active').in('id', ids).order('code').order('name');
+  // The companies the Intranet gave this person (saved at each Intranet sign-in), plus the
+  // companies set for them in PORT → User Access. The Super Admin: every company.
+  const who = email.toLowerCase();
+  const [{ data: uc }, { data: ua }] = await Promise.all([
+    db.from('port_user_companies').select('company_id').eq('email', who),
+    db.from('port_user_company_access').select('company_id, status').eq('email', who),
+  ]);
+  const ids = [...new Set([
+    ...((uc ?? []) as { company_id: string }[]).map((r) => r.company_id),
+    ...((ua ?? []) as { company_id: string; status: string }[]).filter((r) => r.status !== 'inactive').map((r) => r.company_id),
+  ])];
+  if (!ids.length && !all) return { companies: [], locations: {} };
+  let cq = db.from('port_companies').select('id, code, name, is_active');
+  if (!all) cq = cq.in('id', ids);
+  const { data: cos } = await cq.order('code').order('name');
   const companies = ((cos ?? []) as { id: string; name: string; is_active: boolean }[]).filter((c) => c.is_active !== false).map((c) => ({ id: c.id, name: c.name }));
   const md = await intranetLocations();
   const bizOrder = new Map(md.businesses.map((b, i) => [b.id, i]));
@@ -134,7 +145,11 @@ async function myCompanies(email: string): Promise<{ companies: { id: string; na
 async function authorize(req: Request, companyId: string | null = null) {
   const email = await callerEmail(req);
   if (!email) throw new ApiError('err_forbidden', 401);
-  if (email === SUPER_ADMIN_EMAIL) return { email, name: 'HQ Admin', isSuper: true };
+  if (email === SUPER_ADMIN_EMAIL) {
+    // The name saved for this email in PORT → User Access (e.g. the person using it), else 'HQ Admin'
+    const { data: sa } = await serviceClient().from(USERS_TABLE).select('name').eq('email', email).maybeSingle();
+    return { email, name: (sa as { name?: string } | null)?.name?.trim() || 'HQ Admin', isSuper: true };
+  }
   const p = await getPortalUser(email);
   if (p?.web_access) return { email, name: p.name || email, isSuper: false };
   // A Plantation Operation (PORT) Admin or Super Admin opens Worker Manage from PORT
@@ -144,16 +159,30 @@ async function authorize(req: Request, companyId: string | null = null) {
   if (row && row.status !== 'inactive' && (role === 'admin' || role === 'superadmin')) {
     return { email, name: row.name || email, isSuper: role === 'superadmin' };
   }
-  // PORT → User Access for this company: an Admin, or Worker list = View / Edit
-  if (row && row.status !== 'inactive' && companyId) {
-    const { data: acc } = await serviceClient().from('port_user_company_access')
-      .select('role, status, permissions').eq('email', email.toLowerCase()).eq('company_id', companyId).maybeSingle();
-    if (acc && acc.status !== 'inactive') {
-      const w = (acc.permissions as Record<string, unknown> | null)?.workers;
-      if (acc.role === 'admin') return { email, name: row.name || email, isSuper: false };
-      if (w === 'edit') return { email, name: row.name || email, isSuper: false };
-      if (w === 'view') return { email, name: row.name || email, isSuper: false, viewOnly: true };
+  // PORT → User Access: an Admin, or Worker list (Worker Manage) = View / Edit. Set per
+  // company; a company without its own row uses the person's general access (as in PORT).
+  // No company given (e.g. the Mantap mobile view asking who this is): any of their companies.
+  if (row && row.status !== 'inactive') {
+    const level = (r: string, p: Record<string, unknown> | null | undefined): 'edit' | 'view' | null => {
+      if (r === 'admin' || r === 'superadmin') return 'edit';
+      const w = p?.workers;
+      return w === 'edit' ? 'edit' : w === 'view' ? 'view' : null;
+    };
+    let q = serviceClient().from('port_user_company_access').select('company_id, role, status, permissions').eq('email', email.toLowerCase());
+    if (companyId) q = q.eq('company_id', companyId);
+    const { data: accs } = await q;
+    const rows = (accs ?? []) as { company_id: string; role: string; status: string; permissions: Record<string, unknown> | null }[];
+    const general = level(role, row.permissions as Record<string, unknown> | undefined);
+    let best: 'edit' | 'view' | null = null;
+    if (companyId) {
+      const acc = rows[0];
+      best = acc ? (acc.status === 'inactive' ? null : level(acc.role, acc.permissions)) : general;
+    } else {
+      const lv = [general, ...rows.filter((a) => a.status !== 'inactive').map((a) => level(a.role, a.permissions))];
+      best = lv.includes('edit') ? 'edit' : lv.includes('view') ? 'view' : null;
     }
+    if (best === 'edit') return { email, name: row.name || email, isSuper: false };
+    if (best === 'view') return { email, name: row.name || email, isSuper: false, viewOnly: true };
   }
   throw new ApiError('err_forbidden', 403);
 }
@@ -206,7 +235,7 @@ Deno.serve(handler(async (req, body) => {
 
   switch (body.action) {
     case 'whoami':
-      return { ...me, ...(await myCompanies(me.email)) };
+      return { ...me, ...(await myCompanies(me.email, me.isSuper)) };
 
     case 'portal_list': {
       const [{ data, error }, linked] = await Promise.all([

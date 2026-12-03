@@ -1,16 +1,25 @@
 import { useEffect, useState } from 'react';
-import { Navigate, useNavigate } from 'react-router-dom';
+import { Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { LangToggle } from '../../components/LangToggle';
-import { getWorker, portalMe, portCompany, refreshWorker, setPortCompany, signOutAdmin, signOutWorker, updateWorker, type PortalMe } from '../../lib/auth';
+import { getWorker, portalMeOrDenied, portCompany, previewWorkerFromAdmin, refreshWorker, setPortCompany, signOutAdmin, signOutWorker, updateWorker, type PortalMe } from '../../lib/auth';
 import { useI18n } from '../../lib/i18n';
 import { MODULES } from '../../lib/modules';
 
-/** MANTAP mobile home: the module buttons. The ☰ menu picks the company and
- *  location; the profile circle shows the worker profile and sign out. */
+/** MANTAP mobile home: the module buttons. The ☰ menu has two dropdowns to pick
+ *  the company and the location; the profile circle shows the worker profile and sign out. */
 export function MobileHomePage() {
   const { t, lang } = useI18n();
   const navigate = useNavigate();
-  const [worker, setWorker] = useState(getWorker);
+  // Stock sends people back here with the reason it could not open (?why=…)
+  const [params] = useSearchParams();
+  const why = params.get('why');
+  // A preview overwritten by an older Stock page (other name / role / id): rebuild it from the portal
+  const [damaged] = useState(() => { const w = getWorker(); return !!w?.preview && (w.role !== 'estate_user' || w.id !== 0); });
+  const [worker, setWorker] = useState(() => {
+    // The Stock page only opens for an estate-worker session: repair one saved with another role
+    const w = getWorker();
+    return w && w.role !== 'estate_user' ? updateWorker({ role: 'estate_user' }) : w;
+  });
   const [me, setMe] = useState<PortalMe | null>(null);
   const [drawer, setDrawer] = useState(false);
   const [menu, setMenu] = useState(false);
@@ -18,15 +27,39 @@ export function MobileHomePage() {
 
   // Pick up access / estate / status changes made by the admin.
   useEffect(() => {
-    if (getWorker()?.preview) { portalMe().then(setMe); return; } // Intranet person's preview: companies from the portal
+    // Intranet person's preview: companies from the portal. Not (or no longer) allowed →
+    // drop the old preview instead of showing a home page with nothing to open.
+    if (getWorker()?.preview) {
+      portalMeOrDenied().then(async (m) => {
+        if (m !== 'denied') return m && setMe(m);
+        await signOutWorker();
+        navigate('/m', { replace: true });
+      });
+      return;
+    }
     refreshWorker().then((w) => (w ? setWorker(w) : navigate('/m?inactive=1', { replace: true })));
   }, [navigate]);
+
+  // Preview without a location yet (e.g. opened before the companies were known): fill it in
+  // Also keeps the session that Stock / Rainfall read on the company this page shows
+  // (it is kept per device, the company per tab): they open on the same company.
+  useEffect(() => {
+    if (me && worker?.preview && me.name && me.name !== worker.name) { const w = updateWorker({ name: me.name }); if (w) setWorker(w); } // name changed in PORT
+    if (!me || !worker?.preview) return;
+    const co = portCompany();
+    const sameCo = !!worker.company_id && (!co || co.id === worker.company_id) && (me.companies ?? []).some((c) => c.id === worker.company_id);
+    if (!damaged && sameCo && worker.estates.length && worker.estate) { if (!co) setPortCompany({ id: worker.company_id!, name: worker.company_name || '' }); return; }
+    setWorker(previewWorkerFromAdmin(me));
+  }, [me]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!worker) return <Navigate to="/m" replace />;
 
   const modules = MODULES.filter((m) => m.allowed(worker));
-  const company = portCompany();
   const companies = me?.companies ?? [];
+  const tabCo = portCompany();
+  const company = worker.preview && worker.company_id
+    ? (companies.find((c) => c.id === worker.company_id) ?? { id: worker.company_id, name: worker.company_name || '' })
+    : tabCo;
   const locations = worker.preview ? (company && me?.locations ? me.locations[company.id] ?? [] : []) : worker.estates;
   const location = worker.estate && locations.includes(worker.estate) ? worker.estate : locations[0] || '';
 
@@ -34,7 +67,7 @@ export function MobileHomePage() {
     const c = companies.find((x) => x.id === id); if (!c) return;
     setPortCompany(c);
     const locs = me?.locations?.[c.id] ?? [];
-    const w = updateWorker({ estates: locs.length ? locs : [c.name], estate: locs[0] || '' });
+    const w = updateWorker({ company_id: c.id, company_name: c.name, estates: locs.length ? locs : [c.name], estate: locs[0] || '' });
     if (w) setWorker(w);
   }
   function pickLocation(name: string) {
@@ -72,6 +105,8 @@ export function MobileHomePage() {
         <h1 className="name" id="who">{worker.name}</h1>
         <div className="mod-grid">
           {modules.length === 0 && <div className="empty">{t('no_modules')}</div>}
+          {modules.length > 0 && !worker.estates.length && <div className="empty">{t('no_location')}</div>}
+          {why && <div className="empty">{t('stock_bounced')} ({why})</div>}
           {modules.map((m) => (
             <a key={m.id} className="mod" href={m.href}>
               <span className="mod-icon" style={{ background: `${m.color}1f` }}>{m.icon}</span>
@@ -86,20 +121,21 @@ export function MobileHomePage() {
       <aside className={`drawer${drawer ? ' open' : ''}`} aria-hidden={!drawer}>
         <div className="drawer-head"><b>MANTAP</b><button className="bar-btn dark" type="button" aria-label={t('close')} onClick={() => setDrawer(false)}>✕</button></div>
         {companies.length > 0 && (
-          <div className="drawer-sec">
-            <div className="drawer-label">{t('company')}</div>
-            {companies.map((c) => (
-              <button key={c.id} type="button" className={`drawer-item${company && company.id === c.id ? ' on' : ''}`} onClick={() => pickCompany(c.id)}>{c.name}</button>
-            ))}
-          </div>
+          <label className="drawer-sec drawer-pick">
+            <span className="drawer-label">{t('company')}</span>
+            <select value={company?.id ?? ''} onChange={(e) => pickCompany(e.target.value)}>
+              {!company && <option value="">—</option>}
+              {companies.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </select>
+          </label>
         )}
         {locations.length > 0 && (
-          <div className="drawer-sec">
-            <div className="drawer-label">{t('location')}</div>
-            {locations.map((n) => (
-              <button key={n} type="button" className={`drawer-item${n === location ? ' on' : ''}`} onClick={() => pickLocation(n)}>{n}</button>
-            ))}
-          </div>
+          <label className="drawer-sec drawer-pick">
+            <span className="drawer-label">{t('location')}</span>
+            <select value={location} onChange={(e) => pickLocation(e.target.value)}>
+              {locations.map((n) => <option key={n} value={n}>{n}</option>)}
+            </select>
+          </label>
         )}
         {companies.length === 0 && locations.length === 0 && <p className="muted" style={{ padding: 16 }}>—</p>}
       </aside>

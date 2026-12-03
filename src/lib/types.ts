@@ -27,5 +27,8 @@ export interface WorkerSession {
   estate: string;
   role: 'estate_user';
   permissions: Record<string, unknown>;
+  /** The company shown on the Mantap home page; Stock reads it and tags saved records with it */
+  company_id?: string;
+  company_name?: string;
   preview?: boolean; // an Intranet / PORT person looking at the mobile app (not a worker account)
 }

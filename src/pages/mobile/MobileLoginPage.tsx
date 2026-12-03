@@ -46,9 +46,9 @@ export function MobileLoginPage() {
   }
 
   return (
-    <div className="login-page">
+    <div className="login-page login-sky">
+      <div className="login-hero">MANTAP</div>
       <main className="login-card">
-        <div className="login-brand">MANTAP</div>
         <h1>{t('login_title')}</h1>
         <form onSubmit={submit} autoComplete="on">
           <div className="field">

@@ -35,7 +35,14 @@ button, input, select { font: inherit; }
 .login-card { width: 100%; max-width: 380px; background: var(--card); border: 1px solid var(--line); border-radius: 20px; padding: 28px 24px; box-shadow: 0 10px 30px rgba(15, 23, 42, .06); }
 .login-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 26px; }
 .login-card h1 { font-size: 22px; margin: 0 0 18px; }
-.login-brand { text-align: center; font-weight: 800; font-size: 28px; letter-spacing: .14em; color: var(--green); margin: 0 0 22px; }
+/* Mobile sign-in: same blue sky and mountains as the MANTAP home page */
+.login-sky { flex-direction: column; justify-content: flex-start; padding: 0 16px 24px; background: linear-gradient(180deg, #f0f9ff 0%, #f8fafc 60%); }
+.login-hero { align-self: stretch; margin: 0 -16px; padding: max(56px, calc(env(safe-area-inset-top) + 40px)) 16px 96px; text-align: center; color: #fff; font-weight: 900; font-size: 40px; letter-spacing: .16em; text-shadow: 0 2px 8px rgba(15,60,110,.35); background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 60' preserveAspectRatio='none'%3E%3Cpath d='M0 60V38l40-20 34 16 52-30 46 28 30-12 58 26 44-22 46 20 50-26V60z' fill='%23ffffff' fill-opacity='.35'/%3E%3Cpath d='M0 60V46l56-18 50 20 64-24 52 22 48-14 62 20 68-16V60z' fill='%23f0f9ff'/%3E%3C/svg%3E") no-repeat bottom / 100% 64px, linear-gradient(180deg, #3b8fd9 0%, #74b9ec 60%, #b5ddf7 100%); }
+.login-sky .login-card { margin-top: 4px; border-color: #dbeafe; box-shadow: 0 14px 34px rgba(15,60,110,.14); }
+.login-sky .btn.primary { background: #2b7bc4; border-color: #2b7bc4; }
+.login-sky .btn.primary:hover { background: #1f67a8; }
+.login-sky .input:focus { outline-color: #bfdbfe; border-color: #2b7bc4; }
+.login-sky .btn.intranet { color: #1f67a8; border-color: #bfdbfe; }
 .login-card .btn.intranet { width: 100%; padding: 12px; font-size: 15px; margin-top: 4px; text-decoration: none; }
 .login-card .sub { color: var(--muted); font-size: 14px; margin: 0 0 20px; }
 .login-card .field { margin-bottom: 14px; }

@@ -12,3 +12,8 @@ verify_jwt = true
 [functions.mantap-sso]
 # Called right after the Intranet redirect, before there is a session.
 verify_jwt = false
+
+[functions.mantap-identity]
+# Called server to server by the systems MANTAP records into (CMMS 2), with the
+# worker's token; the function checks the token itself.
+verify_jwt = false

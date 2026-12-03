@@ -13,6 +13,9 @@ export const SUPER_ADMIN_EMAIL = Deno.env.get('SUPER_ADMIN_EMAIL') ?? 'hqadmin.p
 export const USERS_TABLE = 'port_users';
 export const WORKER_ROLE = 'estate_user';
 export const STOCK_ITEMS = ['estate_baja', 'estate_racun', 'estate_anak', 'mobile_rainfall', 'tools_mobile_cat'];
+// Modules whose records are kept by CMMS 2 (Diesel Usage Record, Machine Service &
+// Maintenance): 'edit' = the worker may send records, 'none' (or not set) = hidden.
+export const CMMS_ITEMS = ['cmms_fuel', 'cmms_service'];
 
 function corsHeaders(req: Request): HeadersInit {
   const origin = req.headers.get('Origin') ?? '';

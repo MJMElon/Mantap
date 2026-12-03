@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useErrorText, useI18n } from '../../lib/i18n';
-import { STOCK_SECTIONS, stockAccess } from '../../lib/modules';
+import { CMMS_SECTIONS, STOCK_SECTIONS, cmmsAccess, stockAccess } from '../../lib/modules';
 import type { Worker } from '../../lib/types';
 import { listWorkers } from '../../lib/workers';
 import { fmtDateTime, toUserId } from './WorkersPage';
@@ -56,6 +56,14 @@ export function WorkerProfilePage() {
             return (
               <span key={s.id} className={`pill ${a === 'none' ? 'off' : a}`}>
                 {s.icon} {s.label[lang]} · {t(a === 'edit' ? 'edit_access' : a === 'view' ? 'view' : 'none')}
+              </span>
+            );
+          })}
+          {CMMS_SECTIONS.map((s) => {
+            const a = cmmsAccess(worker.permissions, s.id);
+            return (
+              <span key={s.id} className={`pill ${a === 'none' ? 'off' : a}`}>
+                {s.icon} {s.label[lang]} · {t(a === 'edit' ? 'allowed' : 'none')}
               </span>
             );
           })}

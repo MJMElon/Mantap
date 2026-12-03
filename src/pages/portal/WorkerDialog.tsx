@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { useErrorText, useI18n } from '../../lib/i18n';
-import { STOCK_SECTIONS, stockAccess } from '../../lib/modules';
+import { CMMS_SECTIONS, STOCK_SECTIONS, cmmsAccess, stockAccess } from '../../lib/modules';
 import type { Access, Worker } from '../../lib/types';
 import { createWorker, updateWorker } from '../../lib/workers';
+import { CmmsAccess } from './CmmsAccess';
 import { toUserId } from './WorkersPage';
 
 interface Props {
@@ -25,7 +26,10 @@ export function WorkerDialog({ worker, estates, onClose, onSaved }: Props) {
   const [password, setPassword] = useState('');
   const [picked, setPicked] = useState<string[]>(worker?.estates ?? []);
   const [access, setAccess] = useState<Record<string, Access>>(() =>
-    Object.fromEntries(STOCK_SECTIONS.map((s) => [s.id, stockAccess(worker?.permissions, s.id)])));
+    Object.fromEntries([
+      ...STOCK_SECTIONS.map((s) => [s.id, stockAccess(worker?.permissions, s.id)]),
+      ...CMMS_SECTIONS.map((s) => [s.id, cmmsAccess(worker?.permissions, s.id)]),
+    ]));
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -98,6 +102,7 @@ export function WorkerDialog({ worker, estates, onClose, onSaved }: Props) {
               </div>
             ))}
           </div>
+          <CmmsAccess name="acc" access={access} onChange={(id, v) => setAccess((a) => ({ ...a, [id]: v }))} />
         </div>
         <p className="err">{error}</p>
       </div>

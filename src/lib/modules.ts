@@ -21,6 +21,17 @@ export function stockAccess(perms: Record<string, unknown> | undefined, id: stri
   return STOCK_DEFAULTS[id] ?? 'none';
 }
 
+/** Modules whose records are kept by CMMS 2 (Machinery Portal). A worker either has one or not. */
+export const CMMS_SECTIONS: { id: string; icon: string; label: Record<Lang, string> }[] = [
+  { id: 'cmms_fuel', icon: '⛽', label: { en: 'Diesel Usage Record', ms: 'Rekod Penggunaan Diesel' } },
+  { id: 'cmms_service', icon: '🛠️', label: { en: 'Machine Service & Maintenance', ms: 'Servis & Penyelenggaraan Mesin' } },
+];
+
+/** 'edit' = the worker may send records; anything else = the module is hidden. */
+export function cmmsAccess(perms: Record<string, unknown> | undefined, id: string): Access {
+  return perms?.[id] === 'edit' ? 'edit' : 'none';
+}
+
 export interface PortalModule {
   id: string;
   icon: string;
@@ -51,5 +62,25 @@ export const MODULES: PortalModule[] = [
     desc: { en: 'Daily rainfall record', ms: 'Rekod hujan harian' },
     href: `${import.meta.env.BASE_URL}stock/?module=rainfall`,
     allowed: (w) => stockAccess(w.permissions, 'mobile_rainfall') !== 'none',
+  },
+  // The two below are screens of this app (src/cmms); their records go to CMMS 2.
+  // An office person looking at the mobile app sees them too.
+  {
+    id: 'cmms_fuel',
+    icon: '⛽',
+    color: '#ca8a04',
+    name: { en: 'Diesel Record', ms: 'Rekod Diesel' },
+    desc: { en: 'Photo of the machine and the pump meter', ms: 'Gambar mesin dan meter pam' },
+    href: `${import.meta.env.BASE_URL}#/m/cmms/fuel`,
+    allowed: (w) => !!w.preview || cmmsAccess(w.permissions, 'cmms_fuel') === 'edit',
+  },
+  {
+    id: 'cmms_service',
+    icon: '🛠️',
+    color: '#2563eb',
+    name: { en: 'Machine Service', ms: 'Servis Mesin' },
+    desc: { en: 'Need a mechanic, record a repair, request a service', ms: 'Perlukan mekanik, rekod pembaikan, mohon servis' },
+    href: `${import.meta.env.BASE_URL}#/m/cmms/service`,
+    allowed: (w) => !!w.preview || cmmsAccess(w.permissions, 'cmms_service') === 'edit',
   },
 ];

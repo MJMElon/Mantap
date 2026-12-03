@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useOutletContext } from 'react-router-dom';
 import type { PortalMe } from '../../lib/auth';
 import { useErrorText, useI18n } from '../../lib/i18n';
-import { STOCK_SECTIONS, stockAccess } from '../../lib/modules';
+import { CMMS_SECTIONS, STOCK_SECTIONS, cmmsAccess, stockAccess } from '../../lib/modules';
 import type { Worker } from '../../lib/types';
 import {
   removePortalUser, deleteWorker, listPortalUsers, listWorkers, resetWorkerPassword, setWorkerStatus, type PortalUser,
@@ -125,6 +125,7 @@ export function UserSettingPage() {
               {workerList.map((w) => {
                 const active = w.status !== 'inactive';
                 const access = STOCK_SECTIONS.filter((x) => stockAccess(w.permissions, x.id) !== 'none');
+                const cmms = CMMS_SECTIONS.filter((x) => cmmsAccess(w.permissions, x.id) === 'edit');
                 return (
                   <tr key={w.id}>
                     <td><strong>{w.name}</strong></td>
@@ -132,10 +133,12 @@ export function UserSettingPage() {
                     <td><span className="pill role-worker">{t('role_worker')}</span></td>
                     <td>{w.estates.length ? w.estates.map((n) => <span key={n} className="pill est">{n}</span>) : <span className="muted">—</span>}</td>
                     <td>
-                      {access.length ? access.map((x) => {
+                      {access.map((x) => {
                         const a = stockAccess(w.permissions, x.id);
                         return <span key={x.id} className={`pill ${a}`} title={t(a === 'edit' ? 'edit_access' : 'view')}>{x.icon} {x.label[lang]}</span>;
-                      }) : <span className="muted">{t('none')}</span>}
+                      })}
+                      {cmms.map((x) => <span key={x.id} className="pill edit" title={t('allowed')}>{x.icon} {x.label[lang]}</span>)}
+                      {!access.length && !cmms.length && <span className="muted">{t('none')}</span>}
                     </td>
                     <td><span className={`pill ${active ? 'on' : 'off'}`}>{t(active ? 'active' : 'inactive')}</span></td>
                     <td>

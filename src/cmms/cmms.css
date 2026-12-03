@@ -1,0 +1,113 @@
+/* The screens brought over from CMMS 2 (Diesel Usage Record, Machine Service &
+   Maintenance). They are written with Tailwind classes; everything here only
+   applies inside their frame, `.wk` (see tailwind.config.js). */
+@tailwind base;
+@tailwind utilities;
+
+/* ---- what Tailwind's page reset would give, for inside the frame only ---- */
+.wk {
+  /* brand colour (tailwind 'brand'), as r g b */
+  --brand: 37 99 235;
+  --brand-dark: 29 78 216;
+  --brand-light: 239 246 255;
+  min-height: 100dvh;
+  background: #e7edf7;
+  color: #0f172a;
+  line-height: 1.5;
+  -webkit-text-size-adjust: 100%;
+  font-family: 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+}
+.wk *,
+.wk ::before,
+.wk ::after {
+  box-sizing: border-box;
+  border-width: 0;
+  border-style: solid;
+  border-color: #e5e7eb;
+}
+.wk h1, .wk h2, .wk h3, .wk p, .wk ul, .wk dl, .wk dd { margin: 0; }
+.wk h1, .wk h2, .wk h3 { font-size: inherit; font-weight: inherit; }
+.wk ul { list-style: none; padding: 0; }
+.wk a { color: inherit; text-decoration: inherit; }
+.wk button, .wk input, .wk select, .wk textarea {
+  font-family: inherit;
+  font-size: 16px; /* 16px avoids the iOS zoom on focus */
+  font-weight: inherit;
+  line-height: inherit;
+  color: inherit;
+  margin: 0;
+  padding: 0;
+}
+.wk button { background-color: transparent; background-image: none; cursor: pointer; }
+.wk button:disabled { cursor: default; }
+.wk img, .wk svg, .wk video { display: block; vertical-align: middle; }
+.wk img, .wk video { max-width: 100%; height: auto; }
+.wk ::placeholder { opacity: 1; color: #9ca3af; }
+.wk .pt-safe { padding-top: env(safe-area-inset-top); }
+/* Native date fields are wider than their box on a phone: make them obey it. */
+.wk input[type='date'] { -webkit-appearance: none; appearance: none; min-width: 0; width: 100%; max-width: 100%; }
+.wk input[type='number']::-webkit-outer-spin-button,
+.wk input[type='number']::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+
+/* ---- dark mode ---------------------------------------------------------
+   The pages are written with the normal light classes; under .wk-dark those
+   classes get dark colours. */
+body.wk-dark-body {
+  background: #0b1220;
+}
+.wk.wk-dark {
+  color-scheme: dark;
+  background: #0b1220;
+  color: #e2e8f0;
+}
+/* surfaces */
+.wk.wk-dark .bg-white { background-color: #1a2436; }
+.wk.wk-dark .bg-white\/95 { background-color: rgb(15 23 42 / 0.95); }
+.wk.wk-dark .bg-slate-100,
+.wk.wk-dark .disabled\:bg-slate-100:disabled { background-color: #131c2c; }
+.wk.wk-dark .bg-slate-200 { background-color: #334155; }
+.wk.wk-dark .disabled\:bg-slate-300:disabled { background-color: #334155; }
+.wk.wk-dark .active\:bg-slate-100:active { background-color: #243047; }
+/* text */
+.wk.wk-dark .text-slate-900,
+.wk.wk-dark .text-slate-800 { color: #f1f5f9; }
+.wk.wk-dark .text-slate-700 { color: #e2e8f0; }
+.wk.wk-dark .text-slate-600 { color: #cbd5e1; }
+.wk.wk-dark .text-slate-500 { color: #94a3b8; }
+.wk.wk-dark .text-slate-400,
+.wk.wk-dark .disabled\:text-slate-400:disabled,
+.wk.wk-dark .disabled\:text-slate-500:disabled { color: #7c8aa0; }
+.wk.wk-dark ::placeholder { color: #64748b; }
+/* lines */
+.wk.wk-dark .border-slate-200,
+.wk.wk-dark .border-slate-300 { border-color: #334155; }
+.wk.wk-dark .divide-slate-100 > :not([hidden]) ~ :not([hidden]) { border-color: #263247; }
+.wk.wk-dark .ring-slate-200 { --tw-ring-color: #2b3950; }
+/* brand tints */
+.wk.wk-dark .bg-brand-light,
+.wk.wk-dark .bg-brand-light\/40,
+.wk.wk-dark .bg-brand-light\/30,
+.wk.wk-dark .active\:bg-brand-light\/30:active { background-color: rgb(37 99 235 / 0.2); }
+.wk.wk-dark .text-brand { color: #93c5fd; }
+.wk.wk-dark .text-brand-dark { color: #bfdbfe; }
+.wk.wk-dark .border-brand\/60 { border-color: rgb(96 165 250 / 0.6); }
+/* coloured notes and badges */
+.wk.wk-dark .bg-green-50,
+.wk.wk-dark .bg-green-100 { background-color: #0c3323; }
+.wk.wk-dark .bg-green-300 { background-color: #15803d; }
+.wk.wk-dark .bg-green-800 { background-color: #bbf7d0; }
+.wk.wk-dark .text-green-900,
+.wk.wk-dark .text-green-800,
+.wk.wk-dark .text-green-700 { color: #86efac; }
+.wk.wk-dark .bg-amber-50,
+.wk.wk-dark .bg-amber-100 { background-color: #3a2a08; }
+.wk.wk-dark .text-amber-900,
+.wk.wk-dark .text-amber-800,
+.wk.wk-dark .text-amber-700 { color: #fcd34d; }
+.wk.wk-dark .bg-orange-100 { background-color: #43220a; }
+.wk.wk-dark .text-orange-800,
+.wk.wk-dark .text-orange-700 { color: #fdba74; }
+.wk.wk-dark .bg-red-50,
+.wk.wk-dark .bg-red-100 { background-color: #451616; }
+.wk.wk-dark .text-red-800,
+.wk.wk-dark .text-red-700 { color: #fca5a5; }

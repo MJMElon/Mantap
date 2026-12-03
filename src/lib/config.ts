@@ -15,3 +15,12 @@ export const LANG_KEY = 'opp_lang';
 
 // MJM Intranet: the Worker Portal icon there signs people in to Mantap.
 export const INTRANET_URL = 'https://mjmelon.github.io/MJM-Intranet/';
+
+// CMMS 2 (MJM-Machinery-Portal) keeps the diesel records and the machine service
+// requests sent from the mobile app. The phone only calls its mantap-worker
+// function and uploads photos through one-time links; this key is public too.
+export const CMMS_SUPABASE_URL =
+  import.meta.env.VITE_CMMS_SUPABASE_URL ?? 'https://qcvbzzdbbqmnrljfnxjp.supabase.co';
+export const CMMS_SUPABASE_ANON_KEY =
+  import.meta.env.VITE_CMMS_SUPABASE_ANON_KEY ??
+  'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InFjdmJ6emRiYnFtbnJsamZueGpwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzg1NDM0ODQsImV4cCI6MjA5NDExOTQ4NH0.PyNPxA_KR9LZ-QzYa5OuGTSYHTjvtG9Fm9ErxXtv-jM';

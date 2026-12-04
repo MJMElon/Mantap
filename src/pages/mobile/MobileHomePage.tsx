@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { LangToggle } from '../../components/LangToggle';
 import { getWorker, portalMeOrDenied, portCompany, previewWorkerFromAdmin, refreshWorker, setPortCompany, signOutAdmin, signOutWorker, updateWorker, type PortalMe } from '../../lib/auth';
 import { useI18n } from '../../lib/i18n';
 import { MODULES } from '../../lib/modules';
+import { DailyUpdate } from './DailyUpdate';
 
 /** MANTAP mobile home: the module buttons. The ☰ menu has two dropdowns to pick
  *  the company and the location; the profile circle shows the worker profile and sign out. */
@@ -23,28 +24,6 @@ export function MobileHomePage() {
   const [me, setMe] = useState<PortalMe | null>(null);
   const [drawer, setDrawer] = useState(false);
   const [menu, setMenu] = useState(false);
-  const [daily, setDaily] = useState(false);
-  const [ask, setAsk] = useState<string | null>(null); // 'breakdown': the "Any machine breakdown?" question
-  // The round button can be dragged anywhere; its place is kept on this device
-  const [fabPos, setFabPos] = useState<{ x: number; y: number } | null>(() => { try { return JSON.parse(localStorage.getItem('mantap_fab') || 'null'); } catch { return null; } });
-  const drag = useRef<{ id: number; x0: number; y0: number; dx: number; dy: number; moved: boolean } | null>(null);
-  function fabDown(e: React.PointerEvent<HTMLButtonElement>) {
-    const r = e.currentTarget.getBoundingClientRect();
-    drag.current = { id: e.pointerId, x0: e.clientX, y0: e.clientY, dx: e.clientX - r.left, dy: e.clientY - r.top, moved: false };
-    e.currentTarget.setPointerCapture(e.pointerId);
-  }
-  function fabMove(e: React.PointerEvent<HTMLButtonElement>) {
-    const d = drag.current; if (!d || d.id !== e.pointerId) return;
-    if (!d.moved && Math.hypot(e.clientX - d.x0, e.clientY - d.y0) < 6) return; // a tap stays a tap
-    d.moved = true;
-    const w = e.currentTarget.offsetWidth, h = e.currentTarget.offsetHeight;
-    setFabPos({ x: Math.max(4, Math.min(window.innerWidth - w - 4, e.clientX - d.dx)), y: Math.max(4, Math.min(window.innerHeight - h - 4, e.clientY - d.dy)) });
-  }
-  function fabUp() {
-    const d = drag.current; drag.current = null;
-    if (!d || !d.moved) { setDaily(true); return; }
-    setFabPos((p) => { try { localStorage.setItem('mantap_fab', JSON.stringify(p)); } catch { /* ignore */ } return p; });
-  }
   const [profile, setProfile] = useState(false);
 
   // Pick up access / estate / status changes made by the admin.
@@ -79,11 +58,6 @@ export function MobileHomePage() {
   const modules = MODULES.filter((m) => m.allowed(worker));
   // Daily update (round button): shown for the modules this person can open
   const has = (id: string) => modules.some((m) => m.id === id);
-  const base = import.meta.env.BASE_URL;
-  const dailyItems = [
-    ...(has('rainfall') && worker.estates.length ? [{ id: 'rain', icon: '🌧️', color: '#0369a1', title: 'daily_rain' as const, href: `${base}stock/?module=rainfall&open=record` }] : []),
-    ...(has('machinery') ? [{ id: 'breakdown', icon: '🚜', color: '#b45309', title: 'daily_breakdown' as const, href: `${base}machinery/#/app/breakdown` }] : []),
-  ];
   const companies = me?.companies ?? [];
   const tabCo = portCompany();
   const company = worker.preview && worker.company_id
@@ -145,43 +119,8 @@ export function MobileHomePage() {
         </div>
       </main>
 
-      {/* Daily update: what the estate has to report every day */}
-      {dailyItems.length > 0 && (
-        <button className="fab" type="button" aria-label={t('daily_update')} title={t('daily_update')} style={fabPos ? { left: fabPos.x, top: fabPos.y, right: 'auto', bottom: 'auto' } : undefined}
-          onPointerDown={fabDown} onPointerMove={fabMove} onPointerUp={fabUp} onPointerCancel={() => { drag.current = null; }}>
-          <span className="fab-icon">📋</span>
-          <span className="fab-badge">{dailyItems.length}</span>
-        </button>
-      )}
-      {daily && (
-        <div className="sheet-bg daily-bg" onClick={() => { setDaily(false); setAsk(null); }}>
-          <div className="daily" onClick={(e) => e.stopPropagation()}>
-            <div className="daily-head"><b>{ask === 'breakdown' ? t('daily_breakdown') : t('daily_update')}</b><button type="button" aria-label={t('close')} onClick={() => { setDaily(false); setAsk(null); }}>✕</button></div>
-            {ask === 'breakdown' ? (
-              /* Machinery Status: the question stays in this window; Yes opens the machine picker */
-              <div className="daily-ask">
-                <p>{t('breakdown_q')}</p>
-                <div className="daily-yn">
-                  <a className="btn primary" href={dailyItems.find((d) => d.id === 'breakdown')?.href}>{t('yes')}</a>
-                  <button className="btn" type="button" onClick={() => { setDaily(false); setAsk(null); }}>{t('no')}</button>
-                </div>
-              </div>
-            ) : dailyItems.map((d) => d.id === 'breakdown' ? (
-              <button key={d.id} className="daily-item" type="button" onClick={() => setAsk('breakdown')}>
-                <span className="mod-icon" style={{ background: `${d.color}1f` }}>{d.icon}</span>
-                <span className="daily-text"><b>{t(d.title)}</b></span>
-                <span className="daily-go">›</span>
-              </button>
-            ) : (
-              <a key={d.id} className="daily-item" href={d.href}>
-                <span className="mod-icon" style={{ background: `${d.color}1f` }}>{d.icon}</span>
-                <span className="daily-text"><b>{t(d.title)}</b></span>
-                <span className="daily-go">›</span>
-              </a>
-            ))}
-          </div>
-        </div>
-      )}
+      {/* Daily update: the round button and its window (rainfall, Machinery Status) */}
+      <DailyUpdate worker={worker} company={company} location={location} hasRain={has('rainfall') && worker.estates.length > 0} hasMachinery={has('machinery')} />
 
       {/* ☰ drawer: company, then location */}
       <div className={`drawer-bg${drawer ? ' open' : ''}`} onClick={() => setDrawer(false)} />

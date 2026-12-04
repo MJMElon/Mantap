@@ -1,0 +1,226 @@
+import { useEffect, useRef, useState } from 'react';
+import { useI18n } from '../../lib/i18n';
+import { supabase } from '../../lib/supabase';
+import { cmmsMachinesFor, type CmmsMachine } from '../../lib/cmms';
+import type { WorkerSession } from '../../lib/types';
+
+/** The round "Daily update" button on the mobile home. It can be dragged anywhere;
+ *  its window opens beside it and follows it. Everything is done inside the window:
+ *  today's rainfall (date, mm, photo) and the Machinery Status (any breakdown?). */
+export function DailyUpdate({ worker, company, location, hasRain, hasMachinery }: {
+  worker: WorkerSession; company: { id: string; name: string } | null; location: string; hasRain: boolean; hasMachinery: boolean;
+}) {
+  const { t } = useI18n();
+  const [open, setOpen] = useState(false);
+  const [view, setView] = useState<'list' | 'rain' | 'mach'>('list');
+  const [pos, setPos] = useState<{ x: number; y: number } | null>(() => { try { return JSON.parse(localStorage.getItem('mantap_fab') || 'null'); } catch { return null; } });
+  const [vw, setVw] = useState({ w: window.innerWidth, h: window.innerHeight });
+  const drag = useRef<{ id: number; x0: number; y0: number; dx: number; dy: number; moved: boolean } | null>(null);
+  const btn = useRef<HTMLButtonElement>(null);
+  const [toast, setToast] = useState('');
+  useEffect(() => { const f = () => setVw({ w: window.innerWidth, h: window.innerHeight }); window.addEventListener('resize', f); return () => window.removeEventListener('resize', f); }, []);
+  useEffect(() => { if (!toast) return; const id = setTimeout(() => setToast(''), 2600); return () => clearTimeout(id); }, [toast]);
+
+  const items = [...(hasRain ? ['rain' as const] : []), ...(hasMachinery ? ['mach' as const] : [])];
+  if (!items.length) return null;
+
+  // ---- the button: tap opens / closes, drag moves (kept on this device)
+  const SIZE = 62;
+  const at = pos ?? { x: vw.w - SIZE - 18, y: vw.h - SIZE - 22 };
+  function down(e: React.PointerEvent<HTMLButtonElement>) {
+    const r = e.currentTarget.getBoundingClientRect();
+    drag.current = { id: e.pointerId, x0: e.clientX, y0: e.clientY, dx: e.clientX - r.left, dy: e.clientY - r.top, moved: false };
+    e.currentTarget.setPointerCapture(e.pointerId);
+  }
+  function move(e: React.PointerEvent<HTMLButtonElement>) {
+    const d = drag.current; if (!d || d.id !== e.pointerId) return;
+    if (!d.moved && Math.hypot(e.clientX - d.x0, e.clientY - d.y0) < 6) return;
+    d.moved = true;
+    setPos({ x: Math.max(4, Math.min(vw.w - SIZE - 4, e.clientX - d.dx)), y: Math.max(4, Math.min(vw.h - SIZE - 4, e.clientY - d.dy)) });
+  }
+  function up() {
+    const d = drag.current; drag.current = null;
+    if (!d || !d.moved) { setOpen((o) => !o); if (!open) setView('list'); return; }
+    setPos((p) => { try { localStorage.setItem('mantap_fab', JSON.stringify(p)); } catch { /* ignore */ } return p; });
+  }
+
+  // ---- the window: beside the button, above it when there is room, else below; it moves with the button
+  const W = Math.min(330, vw.w - 16), H = Math.min(440, vw.h - SIZE - 40);
+  const above = at.y - 10 - H >= 8 || at.y > vw.h / 2;
+  // anchored to the edge nearest the button, so a short window still touches it
+  const anchor = above ? { bottom: Math.max(8, vw.h - (at.y - 10)) } : { top: Math.min(vw.h - 8 - H, at.y + SIZE + 10) };
+  const left = Math.max(8, Math.min(vw.w - W - 8, at.x + SIZE / 2 - W / 2));
+  const close = () => { setOpen(false); setView('list'); };
+  const title = view === 'rain' ? t('daily_rain') : view === 'mach' ? t('daily_breakdown') : t('daily_update');
+
+  return (
+    <>
+      <button ref={btn} className="fab" type="button" aria-label={t('daily_update')} title={t('daily_update')} style={{ left: at.x, top: at.y, right: 'auto', bottom: 'auto' }}
+        onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={() => { drag.current = null; }}>
+        <span className="fab-icon">📋</span>
+        <span className="fab-badge">{items.length}</span>
+      </button>
+      {open && (
+        <>
+          <div className="fpop-bg" onClick={close} />
+          <div className={`fpop${above ? ' up' : ' down'}`} style={{ left, ...anchor, width: W, maxHeight: H }} onClick={(e) => e.stopPropagation()}>
+            <div className="daily-head">
+              {view !== 'list' ? <button type="button" className="fpop-back" aria-label={t('back')} onClick={() => setView('list')}>‹</button> : <span />}
+              <b>{title}</b>
+              <button type="button" aria-label={t('close')} onClick={close}>✕</button>
+            </div>
+            <div className="fpop-body">
+              {view === 'list' && items.map((id) => (
+                <button key={id} className="daily-item" type="button" onClick={() => setView(id)}>
+                  <span className="mod-icon" style={{ background: id === 'rain' ? '#0369a11f' : '#b453091f' }}>{id === 'rain' ? '🌧️' : '🚜'}</span>
+                  <span className="daily-text"><b>{id === 'rain' ? t('daily_rain') : t('daily_breakdown')}</b></span>
+                  <span className="daily-go">›</span>
+                </button>
+              ))}
+              {view === 'rain' && <RainForm worker={worker} company={company} location={location} onDone={(m) => { setToast(m); close(); }} />}
+              {view === 'mach' && <MachineryStatus worker={worker} company={company} location={location} onDone={(m) => { setToast(m); close(); }} />}
+            </div>
+            <span className="fpop-tail" style={{ left: at.x + SIZE / 2 - left - 8 }} />
+          </div>
+        </>
+      )}
+      {toast && <div className="toast-m">{toast}</div>}
+    </>
+  );
+}
+
+const today = () => { const d = new Date(); return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-'); };
+
+/** Shrinks a photo to 800px JPEG (same as the Stock page) */
+function compress(file: File): Promise<string> {
+  return new Promise((res) => {
+    const r = new FileReader();
+    r.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const s = Math.min(1, 800 / Math.max(img.width, img.height));
+        const c = document.createElement('canvas'); c.width = Math.round(img.width * s); c.height = Math.round(img.height * s);
+        c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height);
+        res(c.toDataURL('image/jpeg', 0.6));
+      };
+      img.onerror = () => res(String(r.result));
+      img.src = String(r.result);
+    };
+    r.readAsDataURL(file);
+  });
+}
+
+/** Today's rainfall: date, mm, photo. Saved to port_rainfall_txns (what the Rainfall
+ *  pages read) and, with the photo, to this device's copy that the Stock page merges. */
+function RainForm({ worker, company, location, onDone }: { worker: WorkerSession; company: { id: string; name: string } | null; location: string; onDone: (msg: string) => void }) {
+  const { t } = useI18n();
+  const [date, setDate] = useState(today());
+  const [mm, setMm] = useState('');
+  const [photo, setPhoto] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  async function save() {
+    const v = parseFloat(mm);
+    if (!date) return setErr(t('rain_need_date'));
+    if (isNaN(v) || v < 0) return setErr(t('rain_need_mm'));
+    if (!location) return setErr(t('no_location'));
+    setBusy(true); setErr('');
+    try {
+      const { data: ex } = await supabase.from('port_rainfall_txns').select('id').eq('estate', location).eq('date', date).limit(1);
+      const id = ex && ex[0] ? (ex[0] as { id: number }).id : Date.now();
+      const row: Record<string, unknown> = { id, estate: location, date, mm: v };
+      if (company) row.company_id = company.id;
+      if (!(ex && ex[0])) row.createdAt = today();
+      const { error } = await supabase.from('port_rainfall_txns').upsert(row, { onConflict: 'id' });
+      if (error) throw error;
+      try { // this device's copy (with the photo), merged by the Stock page
+        const k = 'port_rainfall_txns::' + location;
+        const list = (JSON.parse(localStorage.getItem(k) || '[]') as Record<string, unknown>[]).filter((r) => String(r.id) !== String(id) && r.date !== date);
+        list.push({ ...row, picture: photo || null });
+        localStorage.setItem(k, JSON.stringify(list));
+      } catch { /* storage full: the record is saved on the server */ }
+      onDone(t('rain_saved'));
+    } catch (e) { setErr(t('save_failed') + ': ' + (e instanceof Error ? e.message : String(e))); }
+    setBusy(false);
+  }
+  return (
+    <div className="fform">
+      <p className="fform-loc">{location || worker.estate}</p>
+      <label>{t('rain_date')}<input type="date" value={date} max={today()} onChange={(e) => setDate(e.target.value)} /></label>
+      <label>{t('rain_mm')}<input type="number" inputMode="decimal" min={0} step={0.1} placeholder="0.0" value={mm} onChange={(e) => setMm(e.target.value)} /></label>
+      <div className="fphoto">
+        <span>{t('rain_photo')}</span>
+        <div className="fphoto-btns">
+          <label className="btn">📷 {t('take_photo')}<input type="file" accept="image/*" capture="environment" hidden onChange={async (e) => { const f = e.target.files?.[0]; if (f) setPhoto(await compress(f)); }} /></label>
+          <label className="btn">🖼️ {t('choose_photo')}<input type="file" accept="image/*" hidden onChange={async (e) => { const f = e.target.files?.[0]; if (f) setPhoto(await compress(f)); }} /></label>
+        </div>
+        {photo && <div className="fphoto-prev"><img src={photo} alt="" /><button type="button" onClick={() => setPhoto('')}>✕</button></div>}
+      </div>
+      {err && <p className="ferr">{err}</p>}
+      <button className="btn primary wide" type="button" disabled={busy} onClick={save}>{busy ? '…' : t('save')}</button>
+    </div>
+  );
+}
+
+/** Machinery Status: Any machine breakdown? No → today is recorded as ok. Yes → pick the
+ *  kind of machine, then the machine, then Update records the breakdown. */
+function MachineryStatus({ worker, company, location, onDone }: { worker: WorkerSession; company: { id: string; name: string } | null; location: string; onDone: (msg: string) => void }) {
+  const { t } = useI18n();
+  const [answer, setAnswer] = useState<'yes' | 'no' | null>(null);
+  const [machines, setMachines] = useState<CmmsMachine[] | null | undefined>(undefined); // undefined = not asked yet, null = no CMMS sign-in
+  const [type, setType] = useState('');
+  const [machine, setMachine] = useState<CmmsMachine | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  useEffect(() => {
+    if (answer !== 'yes' || machines !== undefined || !company) return;
+    cmmsMachinesFor(company, location).then(setMachines).catch(() => setMachines([]));
+  }, [answer, machines, company, location]);
+  const typeOf = (m: CmmsMachine) => (m.machine_type || '').trim() || 'Other';
+  const types = [...new Set((machines ?? []).map(typeOf))].sort();
+  const ofType = (machines ?? []).filter((m) => typeOf(m) === type);
+  async function update() {
+    if (!location) return setErr(t('no_location'));
+    if (answer === 'yes' && !machine) return setErr(t('breakdown_pick_machine'));
+    setBusy(true); setErr('');
+    const row = { company_id: company?.id ?? null, estate: location, day: today(), status: answer === 'no' ? 'ok' : 'breakdown', machine_type: answer === 'yes' ? type : '', machine_id: machine?.id ?? '', machine_name: machine?.name ?? '', updated_by: worker.email || worker.name, updated_at: new Date().toISOString() };
+    const { error } = await supabase.from('mantap_machinery_status').upsert(row, { onConflict: 'estate,day,machine_id' });
+    setBusy(false);
+    if (error) return setErr(/mantap_machinery_status/.test(error.message) ? t('status_sql_missing') : t('save_failed') + ': ' + error.message);
+    onDone(answer === 'no' ? t('no_breakdown_saved') : t('breakdown_saved') + ': ' + (machine?.name ?? ''));
+  }
+  const base = import.meta.env.BASE_URL;
+  return (
+    <div className="fform">
+      <p className="fform-loc">{location || worker.estate}</p>
+      <p className="fq">{t('breakdown_q')}</p>
+      <div className="daily-yn">
+        <button className={`btn${answer === 'yes' ? ' primary' : ''}`} type="button" onClick={() => { setAnswer('yes'); setMachine(null); }}>{t('yes')}</button>
+        <button className={`btn${answer === 'no' ? ' primary' : ''}`} type="button" onClick={() => { setAnswer('no'); setMachine(null); setType(''); }}>{t('no')}</button>
+      </div>
+      {answer === 'yes' && machines === undefined && <p className="muted small">…</p>}
+      {answer === 'yes' && machines === null && (
+        <p className="muted small">{t('cmms_signin_needed')} <a href={`${base}machinery/#/app/breakdown`}>{t('open_machinery')}</a></p>
+      )}
+      {answer === 'yes' && machines && !machines.length && <p className="muted small">{t('no_machine_here')}</p>}
+      {answer === 'yes' && machines && machines.length > 0 && !type && (
+        <>
+          <p className="fq small">{t('breakdown_which_type')}</p>
+          <div className="ftypes">
+            {types.map((ty) => <button key={ty} type="button" className="ftype" onClick={() => setType(ty)}><span>🚜</span>{ty}<small>{(machines ?? []).filter((m) => typeOf(m) === ty).length}</small></button>)}
+          </div>
+        </>
+      )}
+      {answer === 'yes' && type && (
+        <>
+          <p className="fq small"><button type="button" className="linkish" onClick={() => { setType(''); setMachine(null); }}>‹ {type}</button> · {t('breakdown_which_machine')}</p>
+          <div className="fmachines">
+            {ofType.map((m) => <button key={m.id} type="button" className={`fmachine${machine?.id === m.id ? ' on' : ''}`} onClick={() => setMachine(m)}><b>{m.name}</b>{m.reg_no && m.reg_no.trim().toUpperCase() !== m.name.trim().toUpperCase() ? <small>{m.reg_no}</small> : null}</button>)}
+          </div>
+        </>
+      )}
+      {err && <p className="ferr">{err}</p>}
+      {answer && (answer === 'no' || machine) && <button className="btn primary wide" type="button" disabled={busy} onClick={update}>{busy ? '…' : t('update')}</button>}
+    </div>
+  );
+}

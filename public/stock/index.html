@@ -6687,10 +6687,15 @@ function rebuildCategoryDropdowns() {
     const d = I18N[currentLang] || I18N['en'];
 
     if (txnSel) {
-        const prev = txnSel.value;
+        // Mobile (Baja / Racun / Anak Sawit): the form is locked to that category.
+        // It stays selected even when this location has no item of it yet —
+        // otherwise the form falls back to "no category" and lists every item.
+        const frozen = txnSel.dataset.frozenCategory || '';
+        const txnCats = frozen && !ordered.includes(frozen) ? [...ordered, frozen] : ordered;
+        const prev = frozen || txnSel.value;
         txnSel.innerHTML = `<option value="">${d.select_category || '-- Select Category --'}</option>` +
-            ordered.map(c => `<option value="${c}">${c}</option>`).join('');
-        if (prev && ordered.includes(prev)) txnSel.value = prev;
+            txnCats.map(c => `<option value="${c}">${c}</option>`).join('');
+        if (prev && txnCats.includes(prev)) txnSel.value = prev;
     }
     if (filterSel) {
         const prev = filterSel.value;
@@ -6728,7 +6733,9 @@ function populateItemDropdowns() {
  * all items are shown.
  */
 function filterTxnItemsByCategory() {
-    const selectedCat = document.getElementById('txnCategory').value;
+    // A locked (mobile) category always wins over the dropdown's own value
+    const catSel      = document.getElementById('txnCategory');
+    const selectedCat = catSel.dataset.frozenCategory || catSel.value;
     const txnSel      = document.getElementById('txnItem');
     const prevVal     = txnSel.value; // preserve current selection
 
@@ -6739,7 +6746,9 @@ function filterTxnItemsByCategory() {
         : nonTools;
 
     const d = I18N[currentLang] || I18N['en'];
-    txnSel.innerHTML = `<option value="">${d.select_item}</option>` +
+    // A locked category with no item at this location: say so instead of an empty list
+    const emptyLocked = catSel.dataset.frozenCategory && !filtered.length;
+    txnSel.innerHTML = `<option value="">${emptyLocked ? (d.mobile_no_items || 'Tiada item.') : d.select_item}</option>` +
         filtered.map(i => `<option value="${i.id}">${i.name}</option>`).join('');
 
     // Restore previous selection if it still exists in the filtered list

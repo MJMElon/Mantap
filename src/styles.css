@@ -180,3 +180,8 @@ dialog::backdrop { background: rgba(15,23,42,.45); }
 .daily-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .daily-text b { font-size: 16px; } .daily-text small { font-size: 12px; color: var(--muted); }
 .daily-go { font-size: 24px; color: #94a3b8; }
+.daily-item { width: 100%; font: inherit; cursor: pointer; text-align: left; }
+.fab { touch-action: none; }
+.daily-ask p { margin: 14px 0 16px; font-size: 18px; font-weight: 700; text-align: center; }
+.daily-yn { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.daily-yn .btn { height: 48px; display: grid; place-items: center; text-decoration: none; font-size: 16px; }

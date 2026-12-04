@@ -108,7 +108,6 @@ function WorkerBar() {
         </div>
         <Link to="/app" className="text-center leading-tight">
           <span className="block text-[26px] font-black tracking-[0.16em] [text-shadow:0_2px_8px_rgba(15,60,110,.35)]">MANTAP</span>
-          <span className="block text-[11px] font-semibold uppercase tracking-[0.2em] text-white/85">{t('Machinery')}</span>
         </Link>
         <div className="relative justify-self-end">
           <button

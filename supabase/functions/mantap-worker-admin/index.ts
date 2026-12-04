@@ -98,37 +98,41 @@ async function write(q: PromiseLike<{ error: unknown }>) {
 const INTRANET_URL = Deno.env.get('INTRANET_SUPABASE_URL') ?? 'https://briqzyxfxsvulyizzbiu.supabase.co';
 const INTRANET_KEY = Deno.env.get('INTRANET_MODULE_API_KEY') ?? '';
 interface IntranetLoc { company_id: string; group_id?: string | null; name: string; sort_order: number | null; is_active: boolean }
-let mdCache: { at: number; locations: IntranetLoc[]; businesses: { id: string }[] } | null = null;
-async function intranetLocations(): Promise<{ locations: IntranetLoc[]; businesses: { id: string }[] }> {
+let mdCache: { at: number; locations: IntranetLoc[]; businesses: { id: string }[]; moduleCompanyIds: string[] } | null = null;
+async function intranetLocations(): Promise<{ locations: IntranetLoc[]; businesses: { id: string }[]; moduleCompanyIds: string[] }> {
   if (mdCache && Date.now() - mdCache.at < 10 * 60 * 1000) return mdCache;
-  if (!INTRANET_KEY) return { locations: [], businesses: [] };
+  if (!INTRANET_KEY) return { locations: [], businesses: [], moduleCompanyIds: [] };
   try {
     const res = await fetch(`${INTRANET_URL}/functions/v1/gw-master-data`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-gw-api-key': INTRANET_KEY }, body: '{}' });
-    if (!res.ok) return { locations: [], businesses: [] };
+    if (!res.ok) return { locations: [], businesses: [], moduleCompanyIds: [] };
     const md = await res.json();
-    mdCache = { at: Date.now(), locations: md.locations ?? [], businesses: md.businesses ?? [] };
+    mdCache = { at: Date.now(), locations: md.locations ?? [], businesses: md.businesses ?? [], moduleCompanyIds: md.module_company_ids ?? [] };
     return mdCache;
-  } catch { return { locations: [], businesses: [] }; }
+  } catch { return { locations: [], businesses: [], moduleCompanyIds: [] }; }
 }
 async function myCompanies(email: string, all = false): Promise<{ companies: { id: string; name: string }[]; locations: Record<string, string[]> }> {
   const db = serviceClient();
-  // The companies the Intranet gave this person (saved at each Intranet sign-in), plus the
-  // companies set for them in PORT → User Access. The Super Admin: every company.
+  // The companies the Intranet gave this person for the Plantation Operation or Mantap icon
+  // (saved at each Intranet sign-in; other Intranet modules do not count), plus the companies
+  // set for them in PORT → User Access. The Super Admin: every company the Intranet gives the
+  // Mantap icon (every company only when the Intranet cannot be asked).
   const who = email.toLowerCase();
-  const [{ data: uc }, { data: ua }] = await Promise.all([
-    db.from('port_user_companies').select('company_id').eq('email', who),
+  const [{ data: uc }, { data: ua }, md] = await Promise.all([
+    db.from('port_user_companies').select('company_id').eq('email', who).in('module', ['stock', 'mantap']),
     db.from('port_user_company_access').select('company_id, status').eq('email', who),
+    intranetLocations(),
   ]);
   const ids = [...new Set([
     ...((uc ?? []) as { company_id: string }[]).map((r) => r.company_id),
     ...((ua ?? []) as { company_id: string; status: string }[]).filter((r) => r.status !== 'inactive').map((r) => r.company_id),
+    ...(all ? md.moduleCompanyIds : []),
   ])];
-  if (!ids.length && !all) return { companies: [], locations: {} };
+  const every = all && !md.moduleCompanyIds.length;
+  if (!ids.length && !every) return { companies: [], locations: {} };
   let cq = db.from('port_companies').select('id, code, name, is_active');
-  if (!all) cq = cq.in('id', ids);
+  if (!every) cq = cq.in('id', ids);
   const { data: cos } = await cq.order('code').order('name');
   const companies = ((cos ?? []) as { id: string; name: string; is_active: boolean }[]).filter((c) => c.is_active !== false).map((c) => ({ id: c.id, name: c.name }));
-  const md = await intranetLocations();
   const bizOrder = new Map(md.businesses.map((b, i) => [b.id, i]));
   const locations: Record<string, string[]> = {};
   for (const c of companies) {

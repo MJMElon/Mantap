@@ -41,6 +41,7 @@ function Frame() {
   return (
     <div className={`wk flex min-h-[100dvh] w-full flex-col ${theme === 'dark' ? 'wk-dark' : ''}`}>
       <WorkerBar />
+      <PageHead />
       <main className="w-full flex-1 px-4 pb-10 pt-5">
         <Outlet />
       </main>
@@ -50,6 +51,33 @@ function Frame() {
 
 const LOC_EVENT = 'wk-location'
 
+// The page title with "‹" (back) beside it, under the bar, as on the Stock and Rainfall screens.
+// The first screen goes back to the Mantap home page. The repair forms have their own.
+function PageHead() {
+  const t = useT()
+  const { pathname, search } = useLocation()
+  const path = pathname.replace(/\/$/, '')
+  const type = new URLSearchParams(search).get('type')
+  const head =
+    path === '/app' ? [t('Machinery'), null]
+    : path === '/app/fuel' ? [t('Diesel Usage Record'), '/app']
+    : path === '/app/service' ? [t('Machine Service & Maintenance'), '/app']
+    : path === '/app/breakdown' ? [type ? t(type) : t('Machinery breakdown'), type ? '/app/breakdown' : null]
+    : null
+  if (!head) return null
+  const cls = 'absolute left-3 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center text-[28px] leading-none text-slate-700'
+  return (
+    <div className="relative flex min-h-[56px] items-center justify-center border-b border-slate-200 bg-white px-14 py-3">
+      {head[1] ? (
+        <Link to={head[1]} className={cls} aria-label={t('Back')}>‹</Link>
+      ) : (
+        <a href={MANTAP_HOME} className={cls} aria-label={t('Back to Mantap home')}>‹</a>
+      )}
+      <h1 className="text-center text-[17px] font-extrabold leading-tight text-slate-900">{head[0]}</h1>
+    </div>
+  )
+}
+
 function WorkerBar() {
   const w = useWorker()
   const [drawer, setDrawer] = useState(false)
@@ -57,10 +85,6 @@ function WorkerBar() {
   const { lang, theme, t, setLang, setTheme } = usePrefs()
   const { pathname } = useLocation()
   const [menu, setMenu] = useState(false)
-  const path = pathname.replace(/\/$/, '')
-  const start = path === '/app'
-  // One step back: a repair form → its module; a module → the start screen (from there, ☰ → Home).
-  const back = path.startsWith('/app/repair') ? ['/app/service', 'Back to Machine Service & Maintenance'] : ['/app', 'Back to Worker CMMS']
   const btn = 'flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-white active:bg-white/20'
   const dark = theme === 'dark'
   const initial = ((user?.fullName || user?.email || '?').trim()[0] || '?').toUpperCase()
@@ -81,11 +105,6 @@ function WorkerBar() {
           <button onClick={() => setDrawer(true)} className={`${btn} text-[22px] leading-none`} aria-label={t('Menu')} title={t('Menu')}>
             ☰
           </button>
-          {!start && (
-            <Link to={back[0]} className={btn} aria-label={t(back[1])} title={t(back[1])}>
-              <IconBack width={22} height={22} />
-            </Link>
-          )}
         </div>
         <Link to="/app" className="text-center leading-tight">
           <span className="block text-[26px] font-black tracking-[0.16em] [text-shadow:0_2px_8px_rgba(15,60,110,.35)]">MANTAP</span>
@@ -256,6 +275,98 @@ export function WorkerHome() {
   )
 }
 
+// Machinery breakdown (the daily update on the Mantap home page): choose the kind of
+// machine by its picture, then the machine; that opens "Need a mechanic" for it, marked as stopped.
+const KIND_ART = {
+  Excavator: <><path d="M3 17h9v2.5H3z" /><path d="M5 17v-4h5l1 4" /><path d="M10 13l3-7 5 3" /><path d="M18 9l2 5-3 1-1-3" /></>,
+  Tractor: <><circle cx="7" cy="16" r="4" /><circle cx="18" cy="17.5" r="2.5" /><path d="M11 16h4.5" /><path d="M7 12V6h5l1.5 5H19v4" /><path d="M16 11V8" /></>,
+  Generator: <><rect x="3" y="7" width="18" height="11" rx="2" /><path d="M6 18v2M18 18v2" /><path d="M12.5 9.5 10 13h3.5L11 16.5" /><path d="M6 10.5h1.5M16.5 10.5H18" /></>,
+  Lorry: <><path d="M2 7h11v9H2z" /><path d="M13 10h4l3 3v3h-7z" /><circle cx="6" cy="17.5" r="2" /><circle cx="16.5" cy="17.5" r="2" /></>,
+  Car: <><path d="M3 16v-3l2-5h14l2 5v3" /><path d="M3 13h18" /><circle cx="7" cy="16.5" r="2" /><circle cx="17" cy="16.5" r="2" /></>,
+  Loader: <><circle cx="8" cy="17" r="3" /><circle cx="18" cy="17" r="3" /><path d="M6 14V8h6l2 6" /><path d="M14 12l5-4 2 5-3 1" /></>,
+  Other: <><circle cx="12" cy="12" r="3" /><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1" /></>
+}
+const KIND_OF = { Excavator: 'Excavator', Backhoe: 'Excavator', Tractor: 'Tractor', Generator: 'Generator', Compressor: 'Generator', Lorry: 'Lorry', Bus: 'Lorry', Van: 'Lorry', 'Light vehicle': 'Car', Pickup: 'Car', 'Wheel loader': 'Loader', Bulldozer: 'Loader', Forklift: 'Loader', Crane: 'Excavator' }
+const KIND_ORDER = ['Excavator', 'Tractor', 'Generator']
+const KindIcon = ({ type, size = 40 }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+    {KIND_ART[KIND_OF[type] || 'Other']}
+  </svg>
+)
+const typeOf = (m) => (m.machine_type || '').trim() || 'Other'
+
+export function WorkerBreakdown() {
+  const t = useT()
+  const w = useWorker()
+  const navigate = useNavigate()
+  const { search } = useLocation()
+  const type = new URLSearchParams(search).get('type')
+  const [machines, setMachines] = useState(null)
+  const { current } = w
+  useEffect(() => {
+    if (!current) return
+    let active = true
+    setMachines(null)
+    listMachines(current.id)
+      .catch(() => [])
+      .then((m) => active && setMachines(m.filter((x) => x.is_active !== false)))
+    return () => {
+      active = false
+    }
+  }, [current])
+  // Machines of the chosen location (☰ menu), the same rule as the repair forms.
+  const here = useMemo(() => (machines || []).filter((m) => !w.loc || m.location_id === w.loc), [machines, w.loc])
+  const types = useMemo(() => {
+    const n = new Map()
+    here.forEach((m) => n.set(typeOf(m), (n.get(typeOf(m)) || 0) + 1))
+    const rank = (x) => (KIND_ORDER.indexOf(x) + 1 || (x === 'Other' ? 99 : 50))
+    return [...n.entries()].sort((a, b) => rank(a[0]) - rank(b[0]) || a[0].localeCompare(b[0]))
+  }, [here])
+
+  if (!w.ready || machines === null) return <Loading />
+  if (!current?.cmms_enabled) return <Notice title={t('Not available')} body={t('Machinery Manage is not enabled for this company.')} />
+  if (!w.canService) return <Notice title={t('No access')} body={t('You cannot send machine requests. Ask the office.')} />
+  if (!here.length) return <Notice title={t('No machine')} body={t('No machine in this location.')} />
+
+  if (!type)
+    return (
+      <div className="mx-auto max-w-md space-y-3">
+        <p className="text-base font-semibold text-slate-700">{t('Which machine broke down?')}</p>
+        <div className="grid grid-cols-2 gap-3">
+          {types.map(([ty, n]) => (
+            <button key={ty} onClick={() => navigate('/app/breakdown?type=' + encodeURIComponent(ty))} className="flex min-h-[8.5rem] flex-col items-center justify-center gap-2 rounded-2xl border-2 border-slate-200 bg-white p-3 text-center shadow-sm active:border-brand">
+              <span className="flex h-16 w-16 items-center justify-center rounded-2xl bg-amber-100 text-amber-700">
+                <KindIcon type={ty} />
+              </span>
+              <span className="text-base font-bold leading-tight text-slate-900">{t(ty)}</span>
+              <span className="text-xs text-slate-500">{n}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+    )
+
+  const list = here.filter((m) => typeOf(m) === type)
+  return (
+    <div className="mx-auto max-w-md space-y-2.5">
+      <p className="text-base font-semibold text-slate-700">{t('Tap the machine that broke down')}</p>
+      {list.map((m) => (
+        <button key={m.id} onClick={() => navigate(`/app/repair/repair?machine=${encodeURIComponent(m.id)}&stopped=1`)} className="flex w-full items-center gap-3 rounded-2xl border-2 border-slate-200 bg-white p-3.5 text-left shadow-sm active:border-brand">
+          <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-amber-100 text-amber-700">
+            <KindIcon type={type} size={28} />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-lg font-bold text-slate-900">{m.name}</span>
+            <span className="block truncate text-sm text-slate-500">{[m.reg_no && m.reg_no.trim().toUpperCase() !== (m.name || '').trim().toUpperCase() ? m.reg_no : null, m.brand, m.model].filter(Boolean).join(' · ')}</span>
+          </span>
+          <span className="text-2xl text-slate-400">›</span>
+        </button>
+      ))}
+      {!list.length && <Notice title={t('No machine')} body={t('No machine in this location.')} />}
+    </div>
+  )
+}
+
 // Machine Service & Maintenance: the three things to record, and the person's own requests.
 export function WorkerService() {
   const t = useT()
@@ -281,7 +392,6 @@ export function WorkerService() {
 
   return (
     <div className="mx-auto max-w-md space-y-4">
-      <p className="text-center font-display text-xl font-extrabold tracking-tight text-slate-900">{t('Machine Service & Maintenance')}</p>
       {!w.canService ? (
         <Notice
           title={t('No access yet')}

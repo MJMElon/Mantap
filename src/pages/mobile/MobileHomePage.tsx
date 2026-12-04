@@ -23,6 +23,7 @@ export function MobileHomePage() {
   const [me, setMe] = useState<PortalMe | null>(null);
   const [drawer, setDrawer] = useState(false);
   const [menu, setMenu] = useState(false);
+  const [daily, setDaily] = useState(false);
   const [profile, setProfile] = useState(false);
 
   // Pick up access / estate / status changes made by the admin.
@@ -55,6 +56,13 @@ export function MobileHomePage() {
   if (!worker) return <Navigate to="/m" replace />;
 
   const modules = MODULES.filter((m) => m.allowed(worker));
+  // Daily update (round button): shown for the modules this person can open
+  const has = (id: string) => modules.some((m) => m.id === id);
+  const base = import.meta.env.BASE_URL;
+  const dailyItems = [
+    ...(has('rainfall') && worker.estates.length ? [{ id: 'rain', icon: '🌧️', color: '#0369a1', title: 'daily_rain' as const, sub: 'daily_rain_sub' as const, href: `${base}stock/?module=rainfall&open=record` }] : []),
+    ...(has('machinery') ? [{ id: 'breakdown', icon: '🚜', color: '#b45309', title: 'daily_breakdown' as const, sub: 'daily_breakdown_sub' as const, href: `${base}machinery/#/app/breakdown` }] : []),
+  ];
   const companies = me?.companies ?? [];
   const tabCo = portCompany();
   const company = worker.preview && worker.company_id
@@ -115,6 +123,29 @@ export function MobileHomePage() {
           ))}
         </div>
       </main>
+
+      {/* Daily update: what the estate has to report every day */}
+      {dailyItems.length > 0 && (
+        <button className="fab" type="button" aria-label={t('daily_update')} title={t('daily_update')} onClick={() => setDaily(true)}>
+          <span className="fab-icon">📋</span>
+          <span className="fab-badge">{dailyItems.length}</span>
+        </button>
+      )}
+      {daily && (
+        <div className="sheet-bg daily-bg" onClick={() => setDaily(false)}>
+          <div className="daily" onClick={(e) => e.stopPropagation()}>
+            <div className="daily-head"><b>{t('daily_update')}</b><button type="button" aria-label={t('close')} onClick={() => setDaily(false)}>✕</button></div>
+            <p className="daily-sub">{t('daily_update_sub')}</p>
+            {dailyItems.map((d) => (
+              <a key={d.id} className="daily-item" href={d.href}>
+                <span className="mod-icon" style={{ background: `${d.color}1f` }}>{d.icon}</span>
+                <span className="daily-text"><b>{t(d.title)}</b><small>{t(d.sub)}</small></span>
+                <span className="daily-go">›</span>
+              </a>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* ☰ drawer: company, then location */}
       <div className={`drawer-bg${drawer ? ' open' : ''}`} onClick={() => setDrawer(false)} />

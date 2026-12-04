@@ -14,6 +14,7 @@ const RepairMobile = lazyPage(() => import('./pages/machinery/RepairMobile.jsx')
 const WorkerFuel = lazyPage(() => import('./pages/worker/WorkerApp.jsx').then((m) => ({ default: m.WorkerFuel })))
 const WorkerHome = lazyPage(() => import('./pages/worker/WorkerApp.jsx').then((m) => ({ default: m.WorkerHome })))
 const WorkerService = lazyPage(() => import('./pages/worker/WorkerApp.jsx').then((m) => ({ default: m.WorkerService })))
+const WorkerBreakdown = lazyPage(() => import('./pages/worker/WorkerApp.jsx').then((m) => ({ default: m.WorkerBreakdown })))
 const WorkerShell = lazyPage(() => import('./pages/worker/WorkerApp.jsx').then((m) => ({ default: m.WorkerShell })))
 
 export default function App() {
@@ -30,6 +31,7 @@ export default function App() {
                 <Route index element={<FuelRecordMobile />} />
               </Route>
               <Route path="service" element={<WorkerService />} />
+              <Route path="breakdown" element={<WorkerBreakdown />} />
               <Route path="repair/:kind" element={<RepairMobile />} />
               <Route path="*" element={<Navigate to="/app" replace />} />
             </Route>

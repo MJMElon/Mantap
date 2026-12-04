@@ -164,3 +164,19 @@ dialog::backdrop { background: rgba(15,23,42,.45); }
 .profile-grid dt { color: #64748b; font-weight: 600; }
 .profile-grid dd { margin: 0; }
 @media (max-width: 600px) { .profile-grid { grid-template-columns: 1fr; gap: 2px 0; } .profile-grid dd { margin-bottom: 10px; } }
+
+/* Daily update: the round floating button on the mobile home and its panel */
+.fab { position: fixed; right: 18px; bottom: calc(22px + env(safe-area-inset-bottom)); width: 62px; height: 62px; border: 0; border-radius: 50%; background: linear-gradient(160deg, #3b8fd9, #2b6fb5); color: #fff; box-shadow: 0 10px 24px rgba(43,111,181,.45); display: grid; place-items: center; cursor: pointer; z-index: 20; }
+.fab:active { transform: scale(.95); }
+.fab-icon { font-size: 28px; line-height: 1; }
+.fab-badge { position: absolute; top: -2px; right: -2px; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 11px; background: #ef4444; color: #fff; font-size: 12px; font-weight: 800; display: grid; place-items: center; border: 2px solid #fff; }
+.daily-bg { place-items: end center; padding: 0; }
+.daily { width: 100%; max-width: 480px; background: #fff; border-radius: 22px 22px 0 0; padding: 16px 16px calc(20px + env(safe-area-inset-bottom)); box-shadow: 0 -10px 40px rgba(15,23,42,.25); }
+.daily-head { display: flex; align-items: center; justify-content: space-between; font-size: 18px; }
+.daily-head button { width: 36px; height: 36px; border: 0; background: transparent; font-size: 18px; cursor: pointer; }
+.daily-sub { margin: 0 0 12px; font-size: 13px; color: var(--muted); }
+.daily-item { display: flex; align-items: center; gap: 12px; padding: 12px; margin-top: 10px; border: 1px solid #dbeafe; border-radius: 16px; text-decoration: none; color: inherit; background: #f8fbff; }
+.daily-item:active { background: #eff6ff; }
+.daily-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.daily-text b { font-size: 16px; } .daily-text small { font-size: 12px; color: var(--muted); }
+.daily-go { font-size: 24px; color: #94a3b8; }

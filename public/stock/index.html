@@ -1214,7 +1214,7 @@
 <script>
 // APP_BUILD is checked by the auto-refresh guard below.
 // Bump this string whenever code is deployed to force stale cached pages to reload.
-var APP_BUILD = '20261203-100';
+var APP_BUILD = '20261204-101';
 (function () {
     var _vr = window.location.search.indexOf('_vr') !== -1;
     // Legacy guard: very old cached pages have no APP_BUILD at all.
@@ -3084,7 +3084,7 @@ var APP_BUILD = '20261203-100';
             <div style="min-height:100vh;background:#F8FAFC;padding-bottom:80px;">
                 <!-- Header -->
                 <div style="background:#fff;border-bottom:1px solid #E2E8F0;padding:12px 20px;display:flex;align-items:center;justify-content:center;position:sticky;top:0;z-index:10;">
-                    <button id="estateCatBackBtn" onclick="showEstateCatCardGrid()" style="display:none;position:absolute;left:16px;background:none;border:none;cursor:pointer;font-size:24px;color:#374151;font-family:Inter,sans-serif;line-height:1;padding:0 8px;">‹</button>
+                    <button id="estateCatBackBtn" onclick="mtpCatBack('estateCatCardGrid', showEstateCatCardGrid)" style="position:absolute;left:16px;background:none;border:none;cursor:pointer;font-size:24px;color:#374151;font-family:Inter,sans-serif;line-height:1;padding:0 8px;">‹</button>
                     <h2 id="estateCatTitle" style="font-size:17px;font-weight:800;color:#0F172A;font-family:Inter,sans-serif;margin:0;text-align:center;">Baja</h2>
                 </div>
                 <!-- Card Grid Menu -->
@@ -3146,7 +3146,7 @@ var APP_BUILD = '20261203-100';
             <div style="min-height:100vh;background:#F8FAFC;padding-bottom:80px;">
                 <!-- Header -->
                 <div style="background:#fff;border-bottom:1px solid #E2E8F0;padding:12px 20px;display:flex;align-items:center;justify-content:center;position:sticky;top:0;z-index:10;">
-                    <button id="toolsCatBackBtn" onclick="showToolsCatCardGrid()" style="display:none;position:absolute;left:16px;background:none;border:none;cursor:pointer;font-size:24px;color:#374151;font-family:Inter,sans-serif;line-height:1;padding:0 8px;">&#8249;</button>
+                    <button id="toolsCatBackBtn" onclick="mtpCatBack('toolsCatCardGrid', showToolsCatCardGrid)" style="position:absolute;left:16px;background:none;border:none;cursor:pointer;font-size:24px;color:#374151;font-family:Inter,sans-serif;line-height:1;padding:0 8px;">&#8249;</button>
                     <h2 id="toolsCatTitle" style="font-size:17px;font-weight:800;color:#0F172A;font-family:Inter,sans-serif;margin:0;text-align:center;">Peralatan</h2>
                 </div>
                 <!-- Card Grid Menu -->
@@ -11931,6 +11931,8 @@ function bootApp(session) {
             const _mMod = new URL(window.location.href).searchParams.get('module') === 'rainfall' ? 'rainfall' : 'stock';
             window._mtpModule = _mMod;
             navToSection(_mMod === 'rainfall' ? 'mobile_rainfall' : 'estate_stock_hub');
+            // Mantap daily update (round button on the home page): straight to today's rainfall form
+            if (_mMod === 'rainfall' && new URL(window.location.href).searchParams.get('open') === 'record') showMobileRainfallTab('rekod');
         } catch (_mErr) { console.warn('[Mantap module link]', _mErr); }
         return;
     }
@@ -16210,11 +16212,18 @@ function navToEstateCategory(category) {
     navToSection('estate_category');
 }
 
+// Mantap: the "‹" beside the page title. Inside a pane → back to the cards; on the cards → back to Stock.
+function mtpCatBack(gridId, showGrid) {
+    var g = document.getElementById(gridId);
+    if (g && g.style.display !== 'none') navToSection('estate_hub');
+    else showGrid();
+}
+
 function showEstateCatCardGrid() {
     var cardGrid = document.getElementById('estateCatCardGrid');
     var backBtn  = document.getElementById('estateCatBackBtn');
     if (cardGrid) cardGrid.style.display = 'grid';
-    if (backBtn)  backBtn.style.display  = 'none';
+    if (backBtn)  backBtn.style.display  = '';   // Mantap: always shown; on the cards it goes back to Stock
     ['baki','transaksi','rekod'].forEach(function(t) {
         var pane = document.getElementById('estateCatPane' + t.charAt(0).toUpperCase() + t.slice(1));
         if (pane) pane.style.display = 'none';
@@ -17370,7 +17379,7 @@ function showToolsCatCardGrid() {
     var backBtn  = document.getElementById('toolsCatBackBtn');
     var title    = document.getElementById('toolsCatTitle');
     if (cardGrid) cardGrid.style.display = 'grid';
-    if (backBtn)  backBtn.style.display  = 'none';
+    if (backBtn)  backBtn.style.display  = '';   // Mantap: always shown; on the cards it goes back to Stock
     var _dSCG = I18N[currentLang] || I18N['en'];
     if (title)    title.textContent      = _dSCG.hub_peralatan || 'Peralatan';
     ['baki','transaksi','rekod'].forEach(function(t) {

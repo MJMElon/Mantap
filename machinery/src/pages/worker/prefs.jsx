@@ -191,6 +191,7 @@ const MS = {
   '✓ {n} litres': '✓ {n} liter',
   'Still not read? Keep the last photo as:': 'Masih tidak dibaca? Simpan gambar terakhir sebagai:',
   'It is marked unchecked; you choose the machine or type the litres on the next screen.': 'Ia ditanda tidak disemak; anda pilih mesin atau taip liter di skrin seterusnya.',
+  'It is marked unchecked; you type the litres on the next screen.': 'Ia ditanda tidak disemak; anda taip liter di skrin seterusnya.',
   'Tap to take it again': 'Tekan untuk ambil semula',
   'Tap a photo to take it again.': 'Tekan gambar untuk ambil semula.',
   'After': 'Selepas',

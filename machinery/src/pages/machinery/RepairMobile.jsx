@@ -18,6 +18,7 @@ import { useT } from '../worker/prefs.jsx'
 // Each becomes a case in Maintenance Work Manage; the office does the rest.
 export const REPAIR_KINDS = ['repair', 'fixed', 'service']
 export const SITE_LOCATION_KEY = 'mjm-fuel-record-location' // the worker's site, shared by every form of the app
+export const SITE_LOCATION_EVENT = 'wk-location' // sent when the site is changed, so open screens follow
 const big = 'h-14 w-full rounded-2xl border border-slate-300 bg-white px-4 text-lg text-slate-900 focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/30 disabled:bg-slate-100 disabled:text-slate-400'
 const LAST_LOCATION = SITE_LOCATION_KEY
 const n = (v) => Number(v).toLocaleString('en-MY', { maximumFractionDigits: 1 })

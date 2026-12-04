@@ -8,7 +8,7 @@ import { usePerms } from '../../lib/perms.js'
 import { caseNo, caseSummary } from '../../lib/cases.js'
 import { listMachines, listMyCases } from '../../lib/cmms.js'
 import { listLocations } from '../../lib/companies.js'
-import { SITE_LOCATION_KEY, myStatus } from '../machinery/RepairMobile.jsx'
+import { SITE_LOCATION_EVENT, SITE_LOCATION_KEY, myStatus } from '../machinery/RepairMobile.jsx'
 import { WorkerPrefs, usePrefs, useT } from './prefs.jsx'
 import { MANTAP_HOME } from '../../lib/supabase.js'
 
@@ -49,7 +49,7 @@ function Frame() {
   )
 }
 
-const LOC_EVENT = 'wk-location'
+const LOC_EVENT = SITE_LOCATION_EVENT
 
 // The page title with "‹" (back) beside it, under the bar, as on the Stock and Rainfall screens.
 // The first screen goes back to the Mantap home page. The repair forms have their own.

@@ -313,8 +313,12 @@ export function WorkerBreakdown() {
       active = false
     }
   }, [current])
-  // Machines of the chosen location (☰ menu), the same rule as the repair forms.
-  const here = useMemo(() => (machines || []).filter((m) => !w.loc || m.location_id === w.loc), [machines, w.loc])
+  // Only the machines ticked "Daily status update (Mantap)" in CMMS 2 → Machinery Profile.
+  // Before that column exists (SQL not run yet) every machine is shown, as before.
+  const hasDaily = (machines || []).some((m) => 'daily_status' in m)
+  const daily = useMemo(() => (machines || []).filter((m) => !hasDaily || m.daily_status), [machines, hasDaily])
+  // ...of the chosen location (☰ menu), the same rule as the repair forms.
+  const here = useMemo(() => daily.filter((m) => !w.loc || m.location_id === w.loc), [daily, w.loc])
   const types = useMemo(() => {
     const n = new Map()
     here.forEach((m) => n.set(typeOf(m), (n.get(typeOf(m)) || 0) + 1))
@@ -325,6 +329,7 @@ export function WorkerBreakdown() {
   if (!w.ready || machines === null) return <Loading />
   if (!current?.cmms_enabled) return <Notice title={t('Not available')} body={t('Machinery Manage is not enabled for this company.')} />
   if (!w.canService) return <Notice title={t('No access')} body={t('You cannot send machine requests. Ask the office.')} />
+  if (!daily.length) return <Notice title={t('No machine')} body={t('No machine is set for daily update yet. The office ticks them in CMMS 2 → Machinery Profile.')} />
   if (!here.length) return <Notice title={t('No machine')} body={t('No machine in this location.')} />
 
   if (!type)

@@ -4912,7 +4912,11 @@ let fieldMaintRounds = [];
 let maintClaims      = []; // { id, roundId, roundName, blockName, claimedArea, month }
 let chemIngredients  = []; // { id, name, itemId, itemName, unit, maxDosage }
 let rainfallTxns     = []; // { id, date, mm, picture, createdAt }
-let estateBlocks     = []; // { division, phase, block } from port_estate_blocks
+let estateBlocks     = []; // { division, phase, block } of the CURRENT Estate Info only
+// Estate Info keeps history: one 'current' table per location and older ones, each with its
+// own blocks. A round from the Budgeted Program names the one it was planned on.
+let estateProjects   = [];   // this location's estate infos
+let blocksByProject  = {};   // project id ('' = blocks from before History existed) -> blocks
 
 // Snapshot of last-known ids per estate+table for Supabase delete sync
 const lastKnownIds = {
@@ -5310,7 +5314,7 @@ async function loadFromSupabase() {
             supabaseClient.from('port_maint_claims').select('*').eq('estate', activeEstate),
             supabaseClient.from('port_chem_ingredients').select('*').eq('estate', activeEstate),
             supabaseClient.from('port_rainfall_txns').select('*').eq('estate', activeEstate),
-            supabaseClient.from('port_estate_blocks').select('division,phase,block,palm_count').eq('estate', activeEstate).order('division').order('phase').order('block')
+            loadEstateInfoBlocks(supabaseClient, activeEstate)
         ]);
 
         if (itemsRes.error)    console.error('[Supabase] load items',          itemsRes.error);
@@ -5408,7 +5412,12 @@ async function loadFromSupabase() {
                 syncToSupabase(STORAGE_KEYS.rainfallTxns, rainfallTxns);
             }
         }
-        if (!estBlocksRes.error && estBlocksRes.data !== null) estateBlocks = estBlocksRes.data;
+        if (!estBlocksRes.error && estBlocksRes.data !== null) {
+            estateProjects  = estBlocksRes.projects || [];
+            blocksByProject = {};
+            estBlocksRes.data.forEach(function (b) { const k = b.project_id == null ? '' : String(b.project_id); (blocksByProject[k] = blocksByProject[k] || []).push(b); });
+            estateBlocks = blocksOfEstateInfo(null);
+        }
 
         // Cache all tables with estate-scoped localStorage keys
         const keys = getEstateKeys(activeEstate);
@@ -5899,12 +5908,53 @@ function _estateBlockLabel(r) {
     return parts.join(' / ');
 }
 
-function buildLocationOptionsHtml() {
+/* Every estate info of the location and all their blocks (with project_id). */
+async function loadEstateInfoBlocks(client, estate) {
+    const [pr, bl] = await Promise.all([
+        client.from('port_estate_projects').select('id,status,map_date,created_at').eq('estate', estate)
+            .order('created_at', { ascending: false }).order('id', { ascending: false }),
+        client.from('port_estate_blocks').select('*').eq('estate', estate).order('sort_order').order('id'),
+    ]);
+    if (bl.error) return { data: null, error: bl.error };
+    return { data: bl.data || [], projects: pr.error ? [] : (pr.data || []), error: null };
+}
+/* Blocks of one estate info; null / unknown id = the current (latest) one. */
+function blocksOfEstateInfo(projectId) {
+    const hit = projectId != null && estateProjects.find(p => String(p.id) === String(projectId));
+    const cur = hit || estateProjects.find(p => p.status === 'current');
+    if (cur && blocksByProject[String(cur.id)]) return blocksByProject[String(cur.id)];
+    return blocksByProject[''] || (cur ? [] : Object.values(blocksByProject)[0] || []);
+}
+/* The round the Stock Out form is linked to (manuring for fertilizer, maintenance for chemicals). */
+function activeTxnRound() {
+    const mr = document.getElementById('txnManuringRound');
+    const mw = document.getElementById('txnManuringWrap');
+    if (mr && mr.value && !(mw && mw.classList.contains('hidden'))) {
+        const r = manuringRounds.find(x => String(x.id) === String(mr.value)); if (r) return r;
+    }
+    const fm = document.getElementById('txnMaintRound');
+    const fw = document.getElementById('txnMaintWrap');
+    if (fm && fm.value && !(fw && fw.classList.contains('hidden'))) {
+        const r = fieldMaintRounds.find(x => String(x.id) === String(fm.value)); if (r) return r;
+    }
+    return null;
+}
+/* Blocks offered for a round: the blocks ticked in the Budgeted Program, taken from the
+   Estate Info the round was planned on. No round: the latest Estate Info. */
+function blocksForRound(round) {
+    if (!round) return estateBlocks.slice();
+    const list = blocksOfEstateInfo(round.estateProjectId);
+    const picked = Array.isArray(round.blocks) ? round.blocks.map(b => (b && (b.blockName || b.name)) || b) : [];
+    return picked.length ? list.filter(b => picked.includes(_estateBlockLabel(b))) : list.slice();
+}
+
+function buildLocationOptionsHtml(round) {
     const d = I18N[currentLang] || I18N['en'];
     const isMobile = document.body.classList.contains('estate-mobile');
     const noneOpt  = `<option value="None/Storage">${d.opt_none_storage || 'None/Storage'}</option>`;
 
-    var blocks = estateBlocks.slice();
+    if (round === undefined) round = activeTxnRound();
+    var blocks = blocksForRound(round);
     var optionsHtml;
 
     // Flat list — full label as both value and display text so the stored
@@ -5977,6 +6027,11 @@ function refreshTxnRowLocations() {
         if (prev) sel.value = prev;
     });
 }
+// Choosing (or changing) the round changes the blocks offered in the breakdown rows
+['txnManuringRound', 'txnMaintRound'].forEach(function (id) {
+    const el = document.getElementById(id);
+    if (el) el.addEventListener('change', refreshTxnRowLocations);
+});
 
 function saveTransaction() {
     const e = { target: document.getElementById('txnForm') };
@@ -6218,6 +6273,7 @@ function updateManuringVisibility() {
         locSelect.required = true;
         if (totalEl) totalEl.style.display = 'none';
     }
+    refreshTxnRowLocations(); // blocks follow the round now chosen (or none)
 }
 document.getElementById('txnItem').addEventListener('change', updateManuringVisibility);
 document.getElementById('txnItem').addEventListener('change', updateTxnItemBalance);
@@ -9300,7 +9356,12 @@ function openEditTxnModal(id) {
 
     // Populate location dropdown and pre-select current value
     const locSel = document.getElementById('editTxnLocation');
-    locSel.innerHTML = buildLocationOptionsHtml();
+    const tRound = (t.manuringRoundId && manuringRounds.find(r => String(r.id) === String(t.manuringRoundId)))
+                || (t.maintRoundId && fieldMaintRounds.find(r => String(r.id) === String(t.maintRoundId))) || null;
+    locSel.innerHTML = buildLocationOptionsHtml(tRound);
+    if (t.location && ![...locSel.options].some(o => o.value === t.location)) {
+        const o = document.createElement('option'); o.value = t.location; o.textContent = t.location; locSel.appendChild(o);
+    }
     locSel.value = t.location;
 
     // Show manuring round picker only for Fertilizer Out

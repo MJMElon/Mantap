@@ -185,6 +185,20 @@ const MS = {
   'Send request': 'Hantar permohonan',
   'Meter reading wrong? Retake the photo and fix the number.': 'Bacaan meter salah? Ambil gambar semula dan betulkan nombor.',
 
+  // ---- request service & repair / in house
+  'Request service & repair': 'Mohon servis & baiki',
+  'In house service & repair': 'Servis & baiki sendiri',
+  'Service when due · repair when the machine has a problem': 'Servis bila tiba masa · baiki bila mesin ada masalah',
+  'Done by our own people': 'Dibuat oleh pekerja kita sendiri',
+  'Choose Service or Repair.': 'Pilih Servis atau Baiki.',
+  'Could not read the meter. Type the reading.': 'Meter tidak dapat dibaca. Taip bacaan.',
+  'Take a photo of the meter — the number is read for you.': 'Ambil gambar meter — nombor akan dibaca untuk anda.',
+  'Choose the machine to see its service window.': 'Pilih mesin untuk lihat tempoh servis.',
+  'Enter the hour meter to check the service window.': 'Masukkan meter jam untuk semak tempoh servis.',
+  'Send Request': 'Hantar Permohonan',
+  Service: 'Servis',
+  Repair: 'Baiki',
+
   // ---- diesel usage record
   '✓ Before (meter at 0000)': '✓ Sebelum (meter pada 0000)',
   Before: 'Sebelum',

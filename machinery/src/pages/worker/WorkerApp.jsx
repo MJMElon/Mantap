@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { Badge, Spinner } from '../../components/ui.jsx'
-import { IconBack, IconCheck, IconFuel, IconWarning, IconWrench } from '../../components/icons.jsx'
+import { IconBack, IconFuel, IconWarning, IconWrench } from '../../components/icons.jsx'
 import { CompanyProvider, useCompany } from '../../lib/CompanyContext.jsx'
 import { useAuth } from '../../auth/AuthContext.jsx'
 import { usePerms } from '../../lib/perms.js'
@@ -17,8 +17,8 @@ import { MANTAP_HOME } from '../../lib/supabase.js'
 // here from CMMS 2 (repo MJM-Machinery-Portal), whose database and Intranet
 // sign-in it still uses. Two modules:
 //   /app/fuel     Diesel Usage Record            the diesel-taken form
-//   /app/service  Machine Service & Maintenance  need a mechanic, I fixed
-//                                                something, request a service
+//   /app/service  Machine Service & Maintenance  request service & repair,
+//                                                in house service & repair
 // The "Mobile view" buttons of the office pages open their own module directly.
 // The header has the language (English / Bahasa Melayu) and bright / dark mode;
 // both are remembered on the phone (prefs.jsx).
@@ -350,7 +350,7 @@ export function WorkerBreakdown() {
     <div className="mx-auto max-w-md space-y-2.5">
       <p className="text-base font-semibold text-slate-700">{t('Tap the machine that broke down')}</p>
       {list.map((m) => (
-        <button key={m.id} onClick={() => navigate(`/app/repair/repair?machine=${encodeURIComponent(m.id)}&stopped=1`)} className="flex w-full items-center gap-3 rounded-2xl border-2 border-slate-200 bg-white p-3.5 text-left shadow-sm active:border-brand">
+        <button key={m.id} onClick={() => navigate(`/app/repair/request?machine=${encodeURIComponent(m.id)}&stopped=1`)} className="flex w-full items-center gap-3 rounded-2xl border-2 border-slate-200 bg-white p-3.5 text-left shadow-sm active:border-brand">
           <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-amber-100 text-amber-700">
             <KindIcon type={type} size={28} />
           </span>
@@ -399,9 +399,8 @@ export function WorkerService() {
       ) : (
         <>
           <p className="pt-1 text-base font-semibold text-slate-700">{t('What do you want to record?')}</p>
-          <Choice tone="red" Icon={IconWarning} title={t('Need a mechanic')} sub={t('Repair request · machine has a problem')} onClick={() => navigate('/app/repair/repair')} />
-          <Choice tone="amber" Icon={IconWrench} title={t('I fixed something')} sub={t('Corrective · e.g. changed a tyre, hose, battery')} onClick={() => navigate('/app/repair/fixed')} />
-          <Choice tone="blue" Icon={IconCheck} title={t('Request a service')} sub={t('Preventive · when the machine is due')} onClick={() => navigate('/app/repair/service')} />
+          <Choice tone="blue" Icon={IconWarning} title={t('Request service & repair')} sub={t('Service when due · repair when the machine has a problem')} onClick={() => navigate('/app/repair/request')} />
+          <Choice tone="amber" Icon={IconWrench} title={t('In house service & repair')} sub={t('Done by our own people')} onClick={() => navigate('/app/repair/fixed')} />
 
           <div className="rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-200">
             <p className="mb-1 text-sm font-semibold text-slate-600">{t('Your requests')}</p>

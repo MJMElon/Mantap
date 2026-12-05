@@ -3,6 +3,7 @@ import { useI18n } from '../../lib/i18n';
 import { supabase } from '../../lib/supabase';
 import { cmmsMachinesFor, type CmmsMachine } from '../../lib/cmms';
 import type { WorkerSession } from '../../lib/types';
+import { KIND_ORDER, MachineIcon, machineKind, type MachineKind } from './MachineIcon';
 
 /** The round "Daily update" button on the mobile home. It can be dragged anywhere;
  *  its window opens beside it and follows it. Everything is done inside the window:
@@ -168,7 +169,7 @@ function MachineryStatus({ worker, company, location, onDone }: { worker: Worker
   const { t } = useI18n();
   const [answer, setAnswer] = useState<'yes' | 'no' | null>(null);
   const [machines, setMachines] = useState<CmmsMachine[] | null | undefined>(undefined); // undefined = not asked yet, null = no CMMS sign-in
-  const [type, setType] = useState('');
+  const [type, setType] = useState<MachineKind | ''>('');
   const [machine, setMachine] = useState<CmmsMachine | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
@@ -177,13 +178,16 @@ function MachineryStatus({ worker, company, location, onDone }: { worker: Worker
     cmmsMachinesFor(company, location).then(setMachines).catch(() => setMachines([]));
   }, [answer, machines, company, location]);
   const typeOf = (m: CmmsMachine) => (m.machine_type || '').trim() || 'Other';
-  const types = [...new Set((machines ?? []).map(typeOf))].sort();
-  const ofType = (machines ?? []).filter((m) => typeOf(m) === type);
+  // One tile per picture: types that share a picture (e.g. Lorry and Van) share a tile
+  const kindOf = (m: CmmsMachine) => machineKind(typeOf(m));
+  const kinds = KIND_ORDER.filter((k) => (machines ?? []).some((m) => kindOf(m) === k));
+  const namesOf = (k: MachineKind) => [...new Set((machines ?? []).filter((m) => kindOf(m) === k).map(typeOf))].join(', ');
+  const ofType = (machines ?? []).filter((m) => kindOf(m) === type);
   async function update() {
     if (!location) return setErr(t('no_location'));
     if (answer === 'yes' && !machine) return setErr(t('breakdown_pick_machine'));
     setBusy(true); setErr('');
-    const row = { company_id: company?.id ?? null, estate: location, day: today(), status: answer === 'no' ? 'ok' : 'breakdown', machine_type: answer === 'yes' ? type : '', machine_id: machine?.id ?? '', machine_name: machine?.name ?? '', updated_by: worker.email || worker.name, updated_at: new Date().toISOString() };
+    const row = { company_id: company?.id ?? null, estate: location, day: today(), status: answer === 'no' ? 'ok' : 'breakdown', machine_type: answer === 'yes' && machine ? typeOf(machine) : '', machine_id: machine?.id ?? '', machine_name: machine?.name ?? '', updated_by: worker.email || worker.name, updated_at: new Date().toISOString() };
     const { error } = await supabase.from('mantap_machinery_status').upsert(row, { onConflict: 'estate,day,machine_id' });
     setBusy(false);
     if (error) return setErr(/mantap_machinery_status/.test(error.message) ? t('status_sql_missing') : t('save_failed') + ': ' + error.message);
@@ -207,13 +211,13 @@ function MachineryStatus({ worker, company, location, onDone }: { worker: Worker
         <>
           <p className="fq small">{t('breakdown_which_type')}</p>
           <div className="ftypes">
-            {types.map((ty) => <button key={ty} type="button" className="ftype" onClick={() => setType(ty)}><span>🚜</span>{ty}<small>{(machines ?? []).filter((m) => typeOf(m) === ty).length}</small></button>)}
+            {kinds.map((k) => <button key={k} type="button" className="ftype" aria-label={namesOf(k)} title={namesOf(k)} onClick={() => setType(k)}><MachineIcon kind={k} /><small>{(machines ?? []).filter((m) => kindOf(m) === k).length}</small></button>)}
           </div>
         </>
       )}
       {answer === 'yes' && type && (
         <>
-          <p className="fq small"><button type="button" className="linkish" onClick={() => { setType(''); setMachine(null); }}>‹ {type}</button> · {t('breakdown_which_machine')}</p>
+          <p className="fq small"><button type="button" className="linkish" aria-label={namesOf(type)} title={namesOf(type)} onClick={() => { setType(''); setMachine(null); }}>‹ <MachineIcon kind={type} size={24} /></button> · {t('breakdown_which_machine')}</p>
           <div className="fmachines">
             {ofType.map((m) => <button key={m.id} type="button" className={`fmachine${machine?.id === m.id ? ' on' : ''}`} onClick={() => setMachine(m)}><b>{m.name}</b>{m.reg_no && m.reg_no.trim().toUpperCase() !== m.name.trim().toUpperCase() ? <small>{m.reg_no}</small> : null}</button>)}
           </div>

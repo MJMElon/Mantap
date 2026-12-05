@@ -4,6 +4,7 @@ import { LangToggle } from '../../components/LangToggle';
 import { getWorker, portalMeOrDenied, portCompany, previewWorkerFromAdmin, refreshWorker, setPortCompany, signOutAdmin, signOutWorker, updateWorker, type PortalMe } from '../../lib/auth';
 import { useI18n } from '../../lib/i18n';
 import { MODULES } from '../../lib/modules';
+import { DailyUpdate } from './DailyUpdate';
 
 /** MANTAP mobile home: the module buttons. The ☰ menu has two dropdowns to pick
  *  the company and the location; the profile circle shows the worker profile and sign out. */
@@ -55,6 +56,8 @@ export function MobileHomePage() {
   if (!worker) return <Navigate to="/m" replace />;
 
   const modules = MODULES.filter((m) => m.allowed(worker));
+  // Daily update (round button): shown for the modules this person can open
+  const has = (id: string) => modules.some((m) => m.id === id);
   const companies = me?.companies ?? [];
   const tabCo = portCompany();
   const company = worker.preview && worker.company_id
@@ -115,6 +118,9 @@ export function MobileHomePage() {
           ))}
         </div>
       </main>
+
+      {/* Daily update: the round button and its window (rainfall, Machinery Status) */}
+      <DailyUpdate worker={worker} company={company} location={location} hasRain={has('rainfall') && worker.estates.length > 0} hasMachinery={has('machinery')} />
 
       {/* ☰ drawer: company, then location */}
       <div className={`drawer-bg${drawer ? ' open' : ''}`} onClick={() => setDrawer(false)} />

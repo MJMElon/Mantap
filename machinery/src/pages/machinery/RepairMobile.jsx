@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Navigate, useNavigate, useParams } from 'react-router-dom'
+import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Spinner } from '../../components/ui.jsx'
 import { IconBack, IconCamera, IconCheck, IconWarning } from '../../components/icons.jsx'
 import { ACTIONS_DONE, PARTS, PROBLEMS, caseNo, caseType, serviceCheck, smuUnit } from '../../lib/cases.js'
@@ -18,6 +18,7 @@ import { useT } from '../worker/prefs.jsx'
 // Each becomes a case in Maintenance Work Manage; the office does the rest.
 export const REPAIR_KINDS = ['repair', 'fixed', 'service']
 export const SITE_LOCATION_KEY = 'mjm-fuel-record-location' // the worker's site, shared by every form of the app
+export const SITE_LOCATION_EVENT = 'wk-location' // sent when the site is changed, so open screens follow
 const big = 'h-14 w-full rounded-2xl border border-slate-300 bg-white px-4 text-lg text-slate-900 focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/30 disabled:bg-slate-100 disabled:text-slate-400'
 const LAST_LOCATION = SITE_LOCATION_KEY
 const n = (v) => Number(v).toLocaleString('en-MY', { maximumFractionDigits: 1 })
@@ -31,6 +32,8 @@ export default function RepairMobile() {
   const access = useCmmsAccess(company?.id)
   const { kind } = useParams()
   const navigate = useNavigate()
+  const [qs0] = useSearchParams()
+  const fromBreakdown = Boolean(qs0.get('machine'))
   const home = () => navigate('/app/service') // the module's own start screen
   const [machines, setMachines] = useState([])
   const [locations, setLocations] = useState([])
@@ -121,7 +124,7 @@ export default function RepairMobile() {
     locations,
     loc,
     pickLocation,
-    onBack: home,
+    onBack: fromBreakdown ? () => navigate(-1) : home, // from Machinery breakdown: back to the machine list
     onSent: setSent
   }
   return (
@@ -349,10 +352,12 @@ const SendButton = ({ busy, disabled, children, sending }) => (
 
 function RepairForm({ company, user, machines, allMachines, locations, loc, pickLocation, onBack, onSent }) {
   const t = useT()
-  const [machineId, setMachineId] = useState('')
+  // From "Machinery breakdown" (Mantap daily update): the machine is already chosen and marked as stopped.
+  const [qs] = useSearchParams()
+  const [machineId, setMachineId] = useState(() => qs.get('machine') || '')
   const [category, setCategory] = useState('')
   const [detail, setDetail] = useState('')
-  const [stopped, setStopped] = useState(null)
+  const [stopped, setStopped] = useState(() => (qs.get('stopped') === '1' ? true : null))
   const [files, setFiles] = useState([])
   const [smu, setSmu] = useState('')
   const { busy, error, setError, send } = useSend(company, user, onSent)

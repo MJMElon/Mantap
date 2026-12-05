@@ -3,29 +3,29 @@ import { useNavigate, useOutletContext } from 'react-router-dom'
 import { Spinner } from '../../components/ui.jsx'
 import { IconCamera, IconCheck } from '../../components/icons.jsx'
 import { listFuelRecords, listVehicles, removeRecordPhoto, saveFuelRecord, uploadRecordPhoto, vehicleLabel } from '../../lib/diesel.js'
-import { METER_READER_VERSION, readMeterPhoto, readPhotoWords } from '../../lib/ocr.js'
-import { machinesOnPhoto } from '../../lib/machineMatch.js'
+import { METER_READER_VERSION, readMeterPhoto } from '../../lib/ocr.js'
 import { machineStatus } from '../../lib/cmms.js'
+import { listLocations } from '../../lib/companies.js'
+import { SITE_LOCATION_EVENT, SITE_LOCATION_KEY } from '../machinery/RepairMobile.jsx'
 import { useAuth } from '../../auth/AuthContext.jsx'
 import { day, num, sum, today } from '../../lib/format.js'
 import { useT } from '../worker/prefs.jsx'
 
 // Diesel Usage Record in Worker CMMS (/app/fuel), for site workers. The
-// module opens straight on the camera. The recorder takes three photos in any
+// module opens straight on the camera. The recorder takes two photos in any
 // order and the system works out which is which:
-//   machine  a photo of the machine's number plate, or of its code label
-//            (look-alike machines without a plate carry a label, e.g. FT15)
 //   zero   a photo of the pump meter showing 0000
 //   after  a photo of the pump meter with the litres
-// Each is checked as it is taken (the plate / label is a machine of this company, a meter
-// that should be 0000 is 0000, the litres are readable). Then the record:
-// plate and litres (both changeable), date, time and recorder (fixed), the
-// three photos (tap one to take it again), and Submit. Entries land in
-// Estate Fuel Record with the three photos attached.
-// The machine photo is kept in the qr_photo_path column (named when the machine was found by a QR code).
-const SLOTS = ['machine', 'zero', 'after']
+// Each is checked as it is taken (a meter that should be 0000 is 0000, the
+// litres are readable). Then the record: location and machine (dropdowns; the
+// machines listed are those of the location chosen, which is the worker's
+// site shared with the other forms), litres (changeable), date, time and
+// recorder (fixed), the two photos (tap one to take it again), and Submit.
+// Entries land in Estate Fuel Record with the two photos attached.
+// (Older records may carry a machine photo in qr_photo_path; new ones do not.)
+const SLOTS = ['zero', 'after']
 // What each photo is called on screen (zero = the meter at 0000, before filling).
-const NEED = { machine: 'Machine', zero: 'Before', after: 'After' }
+const NEED = { zero: 'Before', after: 'After' }
 const SHORT = NEED
 // After this many failed tries on one photo, a way round is offered (the worker is never stuck).
 const TRIES = 2
@@ -49,7 +49,7 @@ export default function FuelRecordMobile() {
   const [records, setRecords] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
-  const [shots, setShots] = useState({}) // slot → { file, url, value?, unchecked? } ; machine also { machineId, candidates? }
+  const [shots, setShots] = useState({}) // slot → { file, url, value?, unchecked? }
   const shotsRef = useRef({}) // the same, for callbacks of the live camera
   const [fails, setFails] = useState(0) // photos in a row that could not be read
   const [message, setMessage] = useState(null) // { tone: 'error' | 'ok', text }
@@ -59,14 +59,24 @@ export default function FuelRecordMobile() {
   const [litres, setLitres] = useState('')
   const [busy, setBusy] = useState(false)
   const [saved, setSaved] = useState(null)
+  const [locations, setLocations] = useState([])
+  const [loc, setLoc] = useState(() => {
+    try {
+      return localStorage.getItem(SITE_LOCATION_KEY) || ''
+    } catch {
+      return ''
+    }
+  })
 
   const canAdd = access.can('fuel_record', 'add')
 
   const load = useCallback(async () => {
     try {
-      const [m, r] = await Promise.all([listVehicles(company.id), listFuelRecords(company.id).catch(() => [])])
+      const [m, r, l] = await Promise.all([listVehicles(company.id), listFuelRecords(company.id).catch(() => []), listLocations(company.id).catch(() => [])])
       setMachines(m)
       setRecords(r)
+      setLocations(l)
+      setLoc((v) => (v && !l.some((x) => x.id === v) ? '' : v))
       setError('')
     } catch (e) {
       setError(e.message || t('Could not load.'))
@@ -82,6 +92,26 @@ export default function FuelRecordMobile() {
   // Machines that take fuel and are in use
   const usable = useMemo(() => machines.filter((m) => m.fuel_type !== 'none' && machineStatus(m) !== 'inactive'), [machines])
   const machineById = useMemo(() => new Map(machines.map((m) => [m.id, m])), [machines])
+  // ...of the location chosen (all of them when no location is chosen)
+  const here = useMemo(() => usable.filter((m) => !loc || m.location_id === loc), [usable, loc])
+
+  // The location is the worker's site, shared with the other forms and the ☰ menu.
+  useEffect(() => {
+    const on = (e) => setLoc(e.detail || '')
+    window.addEventListener(SITE_LOCATION_EVENT, on)
+    return () => window.removeEventListener(SITE_LOCATION_EVENT, on)
+  }, [])
+  function pickLocation(v) {
+    setLoc(v)
+    try {
+      localStorage.setItem(SITE_LOCATION_KEY, v)
+    } catch {
+      // private mode: just not remembered
+    }
+    window.dispatchEvent(new CustomEvent(SITE_LOCATION_EVENT, { detail: v }))
+    // A machine of another location no longer fits
+    if (v && machineId && machineById.get(machineId)?.location_id !== v) setMachineId('')
+  }
   const mine = records.filter((r) => r.created_by === user?.id && r.record_date === today())
 
   // ---- photos
@@ -93,8 +123,7 @@ export default function FuelRecordMobile() {
     shotsRef.current = next
     setShots(next)
     if (!firstMissing(next)) {
-      // All three: the record, with what was read
-      setMachineId(next.machine?.machineId || '')
+      // Both: the record, with what was read
       setLitres(next.after?.value != null ? String(next.after.value) : '')
       setReview(true)
     }
@@ -117,35 +146,17 @@ export default function FuelRecordMobile() {
   }
 
   /**
-   * A photo, whatever it shows: a number plate or code label → the machine; a
-   * meter at 0000 → Before; a meter with litres → After. Kept, or the reason
-   * it is not. While the machine is still missing, the words on the photo are
-   * read at the same time as the meter.
+   * A meter photo: at 0000 → Before; with litres → After. Kept, or the reason
+   * it is not.
    */
   async function takePhoto(file) {
     setMessage(null)
     setChecking(true)
     try {
       const have = shotsRef.current
-      const [lines, meter] = await Promise.all([have.machine ? null : readPhotoWords(file), readMeterPhoto(file, { allowZero: true })])
-      if (lines) {
-        const { machines: hits, read, close } = machinesOnPhoto(lines, machines)
-        const inUse = hits.filter((m) => usable.includes(m))
-        if (inUse.length === 1) {
-          setShot('machine', { file, url: URL.createObjectURL(file), machineId: inUse[0].id, close })
-          return setMessage({ tone: 'ok', text: `✓ ${vehicleLabel(inUse[0])}` })
-        }
-        if (inUse.length > 1) {
-          // Two or more machines carry what was read: the recorder picks one of them on the next screen.
-          setShot('machine', { file, url: URL.createObjectURL(file), machineId: '', candidates: inUse.map((m) => m.id) })
-          return setMessage({ tone: 'ok', text: t('Several machines match — choose on the next screen.') })
-        }
-        if (hits.length) return fail(t('{machine} is inactive or takes no fuel.', { machine: vehicleLabel(hits[0]) }))
-        // A plate or code was read but is not a machine of this company (and the photo is no meter).
-        if (meter.litres == null && read.length) return fail(t('“{text}” is not a machine of {company}. Take the plate or the number label again.', { text: read.join(' '), company: company.name }))
-      }
+      const meter = await readMeterPhoto(file, { allowZero: true })
       const value = meter.litres
-      if (value == null) return fail(have.machine ? t('Could not read the meter — please take it again.') : t('Plate, number label or meter not clear — please take it again.'), true)
+      if (value == null) return fail(t('Could not read the meter — please take it again.'), true)
       if (value === 0) {
         setShot('zero', { file, url: URL.createObjectURL(file), value: 0 })
         return setMessage({ tone: 'ok', text: t('✓ Before (meter at 0000)') })
@@ -163,7 +174,7 @@ export default function FuelRecordMobile() {
   // missing ones, unchecked (the office sees it on the record).
   async function keepUnchecked(slot, file) {
     setMessage(null)
-    setShot(slot, { file, url: URL.createObjectURL(file), unchecked: true, value: null, machineId: '' })
+    setShot(slot, { file, url: URL.createObjectURL(file), unchecked: true, value: null })
   }
 
   // ---- submit
@@ -179,10 +190,6 @@ export default function FuelRecordMobile() {
       for (const slot of SLOTS) if (shots[slot]) paths[slot] = await uploadRecordPhoto(company.id, user.id, shots[slot].file)
       // What the office should know: anything not checked by the camera, or changed by hand.
       const notes = []
-      if (shots.machine?.unchecked) notes.push('Machine chosen by hand (plate / label not read)')
-      else if (shots.machine?.candidates) notes.push('Machine chosen from several that matched the photo')
-      else if (shots.machine?.close) notes.push('Plate / label read with one character different')
-      else if (shots.machine?.machineId && shots.machine.machineId !== machineId) notes.push('Machine changed by hand from the photo')
       if (shots.zero?.unchecked) notes.push('Meter 0000 not checked')
       if (shots.after?.unchecked) notes.push('Litres typed by hand')
       else if (shots.after?.value != null && Number(litres) !== Number(shots.after.value)) notes.push(`Litres changed by hand (meter read ${shots.after.value})`)
@@ -192,7 +199,7 @@ export default function FuelRecordMobile() {
         litres: Number(litres),
         issued_by: user.fullName || user.email || null,
         photo_path: paths.after || null,
-        qr_photo_path: paths.machine || null, // the machine photo (plate / label)
+        qr_photo_path: null, // no machine photo: the machine is chosen from the list
         zero_photo_path: paths.zero || null,
         remark: notes.length ? notes.join(' · ') : null
       })
@@ -264,7 +271,10 @@ export default function FuelRecordMobile() {
         company={company}
         user={user}
         shots={shots}
-        machines={usable}
+        machines={here}
+        locations={locations}
+        loc={loc}
+        pickLocation={pickLocation}
         machineId={machineId}
         setMachineId={setMachineId}
         litres={litres}
@@ -393,7 +403,7 @@ function Camera({ shots, onDrop, fails, message, checking, onPhoto, onKeepUnchec
               </button>
             ))}
           </div>
-          <p className="text-xs text-amber-800">{t('It is marked unchecked; you choose the machine or type the litres on the next screen.')}</p>
+          <p className="text-xs text-amber-800">{t('It is marked unchecked; you type the litres on the next screen.')}</p>
         </div>
       )}
 
@@ -413,8 +423,8 @@ function Camera({ shots, onDrop, fails, message, checking, onPhoto, onKeepUnchec
         <span />
       </div>
 
-      {/* The three photos, ticked as they are taken (any order); tap one to take it again */}
-      <div className="grid grid-cols-3 gap-2">
+      {/* The two photos, ticked as they are taken (any order); tap one to take it again */}
+      <div className="grid grid-cols-2 gap-2">
         {SLOTS.map((s) => (
           <button
             key={s}
@@ -449,15 +459,12 @@ function Camera({ shots, onDrop, fails, message, checking, onPhoto, onKeepUnchec
   )
 }
 
-// ---- the record, after the three photos --------------------------------------
+// ---- the record, after the two photos --------------------------------------
 
-function Review({ company, user, shots, machines, machineId, setMachineId, litres, setLitres, overTank, message, busy, onRetake, onSubmit }) {
+function Review({ company, user, shots, machines, locations, loc, pickLocation, machineId, setMachineId, litres, setLitres, overTank, message, busy, onRetake, onSubmit }) {
   const t = useT()
   const [now] = useState(() => new Date())
   const machine = machines.find((m) => m.id === machineId)
-  // Machines that matched the photo come first in the list
-  const first = new Set(shots.machine?.candidates || [])
-  const listed = first.size ? [...machines.filter((m) => first.has(m.id)), ...machines.filter((m) => !first.has(m.id))] : machines
   const field = 'rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-200'
   return (
     <div className="mx-auto max-w-md space-y-4 pb-10">
@@ -465,6 +472,21 @@ function Review({ company, user, shots, machines, machineId, setMachineId, litre
         <p className="text-sm font-semibold text-slate-500">{t('Plate / machine')}</p>
         <p className="mt-1 break-words font-display text-4xl font-extrabold tracking-tight text-slate-900">{machine ? machine.reg_no || machine.name : '—'}</p>
         {machine && machine.reg_no && machine.reg_no !== machine.name && <p className="text-base text-slate-600">{machine.name}</p>}
+        {locations.length > 0 && (
+          <select
+            value={loc}
+            onChange={(e) => pickLocation(e.target.value)}
+            className="mt-3 h-12 w-full rounded-xl border border-slate-300 bg-white px-3 text-base text-slate-900"
+            aria-label={t('Location')}
+          >
+            <option value="">{t('All locations')}</option>
+            {locations.map((l) => (
+              <option key={l.id} value={l.id}>
+                {l.name}
+              </option>
+            ))}
+          </select>
+        )}
         <select
           value={machineId}
           onChange={(e) => setMachineId(e.target.value)}
@@ -472,15 +494,14 @@ function Review({ company, user, shots, machines, machineId, setMachineId, litre
           aria-label={t('Machine or vehicle')}
         >
           <option value="">{t('Choose…')}</option>
-          {listed.map((m) => (
+          {machines.map((m) => (
             <option key={m.id} value={m.id}>
               {vehicleLabel(m)}
               {m.machine_type ? ` · ${m.machine_type}` : ''}
             </option>
           ))}
         </select>
-        {shots.machine?.unchecked && <p className="mt-2 text-sm font-medium text-amber-700">{t('The plate / label was not read — choose the machine above.')}</p>}
-        {shots.machine?.candidates && !machineId && <p className="mt-2 text-sm font-medium text-amber-700">{t('Several machines match the photo — choose the right one above.')}</p>}
+        {machines.length === 0 && <p className="mt-2 text-sm text-slate-500">{t('No machine in this location.')}</p>}
       </div>
 
       <div className={field}>
@@ -515,7 +536,7 @@ function Review({ company, user, shots, machines, machineId, setMachineId, litre
 
       <div>
         <p className="mb-2 text-sm font-semibold text-slate-500">{t('Photos — tap one to take it again')}</p>
-        <div className="grid grid-cols-3 gap-2">
+        <div className="grid grid-cols-2 gap-2">
           {SLOTS.map((s) => (
             <button key={s} type="button" onClick={() => onRetake(s)} className="relative h-28 overflow-hidden rounded-2xl bg-slate-800">
               {shots[s] && <img src={shots[s].url} alt="" className="h-full w-full object-cover" />}

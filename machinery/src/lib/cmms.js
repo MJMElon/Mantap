@@ -180,17 +180,26 @@ export async function solveCase(id, cost, remark) {
   if (error) throw ['PGRST202', '42883'].includes(error.code) ? new Error(REPAIR_SQL) : friendly(error)
 }
 
-/** Photo (shrunk to 1600 px) or video (as it is, max 50 MB) for a case; returns the storage path. */
+/**
+ * Photo (shrunk to 1600 px), video (as it is, max 50 MB) or voice message for a
+ * case; returns the storage path. A voice message is kept as a sound-only
+ * WebM / MP4 (the bucket takes photos and videos; the office plays it in its
+ * video player).
+ */
 export async function uploadCaseFile(companyId, userId, file) {
-  const video = file.type.startsWith('video/')
+  const audio = file.type.startsWith('audio/')
+  const video = audio || file.type.startsWith('video/')
   if (!video && !file.type.startsWith('image/')) throw new Error('Please choose a photo or a video.')
   const upload = video ? file : await shrinkImage(file)
   if (upload.size > 50 * 1024 * 1024) throw new Error('The file is too big (max 50 MB). Take a shorter video.')
-  const ext = video
-    ? (file.name.match(/\.(mp4|mov|webm|3gp)$/i)?.[1] || 'mp4').toLowerCase()
-    : upload.type === 'image/png' ? 'png' : upload.type === 'image/webp' ? 'webp' : 'jpg'
+  const ext = audio
+    ? (/webm/i.test(file.type) ? 'webm' : 'mp4')
+    : video
+      ? (file.name.match(/\.(mp4|mov|webm|3gp)$/i)?.[1] || 'mp4').toLowerCase()
+      : upload.type === 'image/png' ? 'png' : upload.type === 'image/webp' ? 'webp' : 'jpg'
   const path = `${companyId}/${userId}/${crypto.randomUUID()}.${ext}`
-  const { error } = await supabase.storage.from(CASE_FILES).upload(path, upload, { contentType: upload.type || (video ? 'video/mp4' : 'image/jpeg') })
+  const contentType = audio ? (ext === 'webm' ? 'video/webm' : 'video/mp4') : upload.type || (video ? 'video/mp4' : 'image/jpeg')
+  const { error } = await supabase.storage.from(CASE_FILES).upload(path, upload, { contentType })
   if (error) throw new Error(/mime|type/i.test(error.message || '') ? 'This kind of file cannot be sent. Use a photo or an MP4 video.' : 'Could not upload the file. Please try again.')
   return path
 }

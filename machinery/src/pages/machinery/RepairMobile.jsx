@@ -1,22 +1,27 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Spinner } from '../../components/ui.jsx'
-import { IconBack, IconCamera, IconCheck, IconWarning } from '../../components/icons.jsx'
+import { IconBack, IconCamera, IconCheck, IconMic, IconWarning } from '../../components/icons.jsx'
 import { ACTIONS_DONE, PARTS, PROBLEMS, caseNo, caseType, serviceCheck, smuUnit } from '../../lib/cases.js'
-import { lastSmu, listMachines, listSuppliers, removeCaseFile, submitCase, uploadCaseFile, useCmmsAccess } from '../../lib/cmms.js'
+import { readMeterPhoto } from '../../lib/ocr.js'
+import { lastSmu, listMachines, removeCaseFile, submitCase, uploadCaseFile, useCmmsAccess } from '../../lib/cmms.js'
 import { listLocations } from '../../lib/companies.js'
 import { useCompany } from '../../lib/CompanyContext.jsx'
 import { useAuth } from '../../auth/AuthContext.jsx'
-import { today } from '../../lib/format.js'
+import { day, today } from '../../lib/format.js'
 import { useT } from '../worker/prefs.jsx'
 
 // Machine Service & Maintenance in Worker CMMS (/app/repair/:kind), for site workers.
-// Three forms, opened from the module's screen (/app/service):
-//   repair   Need a mechanic    – repair request (machine has a problem)
-//   fixed    I fixed something  – corrective job already done
-//   service  Request a service  – preventive, when the machine is due
+// The module's screen (/app/service) has two buttons:
+//   request  Request service & repair – one form: date, machine, hour meter
+//            (photo, read automatically), then Service (the service window:
+//            too early cannot be sent, late is warned) or Repair (problem,
+//            still working?, photos)
+//   fixed    In house service & repair – for now the "I fixed something" form
+// The older links still open: repair (Need a mechanic) and service (Request a
+// service) open the request form on Repair / Service.
 // Each becomes a case in Maintenance Work Manage; the office does the rest.
-export const REPAIR_KINDS = ['repair', 'fixed', 'service']
+export const REPAIR_KINDS = ['request', 'repair', 'fixed', 'service']
 export const SITE_LOCATION_KEY = 'mjm-fuel-record-location' // the worker's site, shared by every form of the app
 export const SITE_LOCATION_EVENT = 'wk-location' // sent when the site is changed, so open screens follow
 const big = 'h-14 w-full rounded-2xl border border-slate-300 bg-white px-4 text-lg text-slate-900 focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/30 disabled:bg-slate-100 disabled:text-slate-400'
@@ -37,7 +42,6 @@ export default function RepairMobile() {
   const home = () => navigate('/app/service') // the module's own start screen
   const [machines, setMachines] = useState([])
   const [locations, setLocations] = useState([])
-  const [suppliers, setSuppliers] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [sent, setSent] = useState(null) // the case just sent
@@ -52,10 +56,9 @@ export default function RepairMobile() {
   const load = useCallback(async () => {
     if (!company || !user) return setLoading(false)
     try {
-      const [m, l, s] = await Promise.all([listMachines(company.id), listLocations(company.id).catch(() => []), listSuppliers(company.id).catch(() => [])])
+      const [m, l] = await Promise.all([listMachines(company.id), listLocations(company.id).catch(() => [])])
       setMachines(m.filter((x) => x.is_active !== false))
       setLocations(l)
-      setSuppliers(s)
       setLoc((v) => (v && !l.some((x) => x.id === v) ? '' : v))
       setError('')
     } catch (e) {
@@ -76,6 +79,7 @@ export default function RepairMobile() {
     } catch {
       // private mode: just not remembered
     }
+    window.dispatchEvent(new CustomEvent(SITE_LOCATION_EVENT, { detail: v }))
   }
 
   const shown = useMemo(() => machines.filter((m) => !loc || m.location_id === loc), [machines, loc])
@@ -130,7 +134,7 @@ export default function RepairMobile() {
   return (
     <>
       {error && <p className="mx-auto mb-4 max-w-md rounded-2xl bg-red-100 p-4 text-base font-medium text-red-800">{error}</p>}
-      {kind === 'repair' ? <RepairForm {...formProps} /> : kind === 'fixed' ? <FixedForm {...formProps} /> : <ServiceForm {...formProps} suppliers={suppliers} />}
+      {kind === 'fixed' ? <FixedForm {...formProps} /> : <RequestForm {...formProps} start={kind === 'request' ? '' : kind} />}
     </>
   )
 }
@@ -254,10 +258,18 @@ function FileTiles({ files, onAdd, onRemove, video, slots }) {
           </button>
         </div>
       ))}
-      {slots.map(({ kind, label }) => (
-        <button key={kind} type="button" onClick={() => inputs.current[kind]?.click()} className={`${tile} border-2 border-dashed border-brand/60 bg-brand-light/40 text-base font-semibold text-brand`}>
+      {slots.map(({ kind, label, id, capture }) => (
+        <button key={id || kind} type="button" onClick={() => inputs.current[id || kind]?.click()} className={`${tile} flex-col gap-1 border-2 border-dashed border-brand/60 bg-brand-light/40 px-1 text-center text-sm font-semibold leading-tight text-brand`}>
           {label}
-          <input ref={(el) => (inputs.current[kind] = el)} type="file" accept={video ? 'image/*,video/*' : 'image/*'} multiple={kind === 'photo'} className="hidden" onChange={pick(kind)} />
+          <input
+            ref={(el) => (inputs.current[id || kind] = el)}
+            type="file"
+            accept={capture ? 'image/*' : video ? 'image/*,video/*' : 'image/*'}
+            capture={capture ? 'environment' : undefined}
+            multiple={kind === 'photo' && !capture}
+            className="hidden"
+            onChange={pick(kind)}
+          />
         </button>
       ))}
     </div>
@@ -347,67 +359,6 @@ const SendButton = ({ busy, disabled, children, sending }) => (
     {busy ? sending : children}
   </button>
 )
-
-// ---- 1. Need a mechanic --------------------------------------------------------------
-
-function RepairForm({ company, user, machines, allMachines, locations, loc, pickLocation, onBack, onSent }) {
-  const t = useT()
-  // From "Machinery breakdown" (Mantap daily update): the machine is already chosen and marked as stopped.
-  const [qs] = useSearchParams()
-  const [machineId, setMachineId] = useState(() => qs.get('machine') || '')
-  const [category, setCategory] = useState('')
-  const [detail, setDetail] = useState('')
-  const [stopped, setStopped] = useState(() => (qs.get('stopped') === '1' ? true : null))
-  const [files, setFiles] = useState([])
-  const [smu, setSmu] = useState('')
-  const { busy, error, setError, send } = useSend(company, user, onSent)
-  const unit = smuUnit(allMachines.find((m) => m.id === machineId))
-
-  function submit(e) {
-    e.preventDefault()
-    if (!machineId) return setError(t('Choose the machine.'))
-    if (!category && !detail.trim()) return setError(t('Say what the problem is.'))
-    if (stopped == null) return setError(t('Can the machine still work? Choose Yes or No.'))
-    send('repair_request', { machine_id: machineId, category, problem: detail.trim(), machine_stopped: stopped, smu }, files)
-  }
-
-  return (
-    <FormShell kicker={t('Repair request')} title={t('Need a mechanic')} onBack={onBack} error={error} onSubmit={submit}>
-      <Step n="1" title={t('Machine')}>
-        <MachinePick machines={machines} locations={locations} loc={loc} pickLocation={pickLocation} value={machineId} onChange={setMachineId} />
-      </Step>
-      <Step n="2" title={t('What is the problem?')}>
-        <Chips options={PROBLEMS} value={category} onChange={setCategory} />
-        <p className="mb-1 mt-3 text-sm text-slate-500">{t('Tell us more (optional)')}</p>
-        <input value={detail} onChange={(e) => setDetail(e.target.value)} maxLength={300} className={big} placeholder={t('e.g. Hydraulic leak at boom cylinder')} />
-      </Step>
-      <Step n="3" title={t('Can the machine still work?')}>
-        <div className="grid grid-cols-2 gap-2">
-          <button type="button" onClick={() => setStopped(false)} aria-pressed={stopped === false} className={`h-14 rounded-2xl text-base font-semibold ${stopped === false ? 'border-2 border-brand bg-brand-light text-brand-dark' : 'border border-slate-300 bg-white text-slate-800'}`}>
-            {t('Yes, still working')}
-          </button>
-          <button type="button" onClick={() => setStopped(true)} aria-pressed={stopped === true} className={`h-14 rounded-2xl text-base font-bold ${stopped === true ? 'border-2 border-red-600 bg-red-50 text-red-700' : 'border border-slate-300 bg-white text-slate-800'}`}>
-            {t('No, stopped')}
-          </button>
-        </div>
-        <p className="mt-1.5 text-sm text-slate-500">{t('“Stopped” counts as a breakdown from today until the case is solved.')}</p>
-      </Step>
-      <Step n="4" title={t('Photos or video')}>
-        <FileTiles files={files} video onAdd={(f) => setFiles((x) => [...x, f].slice(0, 6))} onRemove={(i) => setFiles((x) => x.filter((_, k) => k !== i))} slots={files.length < 6 ? [{ kind: 'photo', label: '+' }] : []} />
-      </Step>
-      <Step n="5" title={t('Hour meter (SMU) · optional')}>
-        <div className="relative">
-          <input type="number" inputMode="decimal" min="0" step="0.1" value={smu} onChange={(e) => setSmu(e.target.value)} className={`${big} pr-12 text-xl font-bold tabular-nums`} aria-label={t('Meter reading')} />
-          <span className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-base font-semibold text-slate-400">{unit}</span>
-        </div>
-      </Step>
-      <SendButton busy={busy} sending={t('Sending…')}>
-        {t('Send to office')}
-      </SendButton>
-      <p className="text-center text-sm text-slate-500">{t('A case number is made (e.g. #8). The office picks the mechanic or workshop. You can still add photos by WhatsApp with “#8”.')}</p>
-    </FormShell>
-  )
-}
 
 // ---- 2. I fixed something ------------------------------------------------------------
 
@@ -513,85 +464,269 @@ function FixedForm({ company, user, machines, allMachines, locations, loc, pickL
   )
 }
 
-// ---- 3. Request a service ------------------------------------------------------------
+// ---- Request service & repair ------------------------------------------------------
 
-function ServiceForm({ company, user, machines, allMachines, locations, loc, pickLocation, suppliers, onBack, onSent }) {
+function RequestForm({ company, user, machines, allMachines, locations, loc, pickLocation, onBack, onSent, start }) {
   const t = useT()
-  const [machineId, setMachineId] = useState('')
+  // From "Machinery breakdown" (Mantap daily update): the machine is already chosen, on Repair, marked as stopped.
+  const [qs] = useSearchParams()
+  const [machineId, setMachineId] = useState(() => qs.get('machine') || '')
   const [smu, setSmu] = useState('')
   const [meter, setMeter] = useState(null)
-  const [date, setDate] = useState('')
+  const [reading, setReading] = useState(false)
+  const [readNote, setReadNote] = useState(null) // { ok, text } after a meter photo
+  const [mode, setMode] = useState(() => (qs.get('machine') ? 'repair' : start)) // 'service' | 'repair' | ''
+  const [category, setCategory] = useState('')
+  const [detail, setDetail] = useState('')
+  const [stopped, setStopped] = useState(() => (qs.get('stopped') === '1' ? true : null))
+  const [files, setFiles] = useState([])
+  const [voice, setVoice] = useState(null) // { file, url, kind: 'voice' }
   const { busy, error, setError, send } = useSend(company, user, onSent)
   const machine = allMachines.find((m) => m.id === machineId)
   const unit = smuUnit(machine)
-  const check = machine ? serviceCheck(machine, smu) : null
+  const last = useLastSmu(machineId)
+  const check = machine && mode === 'service' ? serviceCheck(machine, smu) : null
   const early = check?.state === 'early'
-  const supplier = machine ? suppliers.filter((s) => (s.machine_ids || []).includes(machine.id)).sort((a, b) => a.name.localeCompare(b.name))[0] : null
+  const photoRun = useRef(0)
+
+  // The hour meter photo is read at once; the number can still be changed.
+  async function takeMeter(photo) {
+    setMeter(photo)
+    setReadNote(null)
+    if (!photo) return
+    const run = ++photoRun.current
+    setReading(true)
+    const { litres: value } = await readMeterPhoto(photo.file)
+    if (run !== photoRun.current) return
+    setReading(false)
+    if (value != null && value > 0) {
+      setSmu(String(value))
+      setReadNote({ ok: true, text: t('Read from the photo. Check the number.') })
+    } else setReadNote({ ok: false, text: t('Could not read the meter. Type the reading.') })
+  }
 
   function submit(e) {
     e.preventDefault()
     if (!machineId) return setError(t('Choose the machine.'))
-    if (smu === '') return setError(t('Enter the meter reading.'))
-    if (early) return setError(t('Too early. You can request from {from} {unit}.', { from: n(check.from), unit }))
-    send('service_request', { machine_id: machineId, smu, preferred_date: date }, meter ? [meter] : [])
+    if (!mode) return setError(t('Choose Service or Repair.'))
+    if (mode === 'service') {
+      if (smu === '') return setError(t('Enter the meter reading.'))
+      if (early) return setError(t('Too early. You can request from {from} {unit}.', { from: n(check.from), unit }))
+      if (last && Number(smu) < last.smu && !window.confirm(t('The reading is lower than the last one ({smu} {unit}). Send anyway?', { smu: n(last.smu), unit }))) return
+      return send('service_request', { machine_id: machineId, smu, preferred_date: '' }, meter ? [meter] : [])
+    }
+    if (!category) return setError(t('Choose what the problem is.'))
+    const others = category === 'Others'
+    if (others && !detail.trim() && !voice) return setError(t('Others: write the problem or record a voice message.'))
+    if (stopped == null) return setError(t('Can the machine still work? Choose Yes or No.'))
+    if (last && smu !== '' && Number(smu) < last.smu && !window.confirm(t('The reading is lower than the last one ({smu} {unit}). Send anyway?', { smu: n(last.smu), unit }))) return
+    const problem = others ? detail.trim() || 'See voice message' : ''
+    send('repair_request', { machine_id: machineId, category, problem, machine_stopped: stopped, smu }, [...(meter ? [meter] : []), ...(others && voice ? [voice] : []), ...files])
   }
 
+  const tab = (on) => `h-14 rounded-2xl text-lg font-bold ${on ? 'border-2 border-brand bg-brand text-white' : 'border border-slate-300 bg-white text-slate-800'}`
   return (
-    <FormShell kicker={t('Preventive')} title={t('Request a service')} onBack={onBack} error={error} onSubmit={submit}>
+    <FormShell kicker={t('Machine Service & Maintenance')} title={t('Request service & repair')} onBack={onBack} error={error} onSubmit={submit}>
+      <dl className="grid grid-cols-[auto_1fr] items-center gap-x-4 rounded-2xl bg-white px-4 py-3 text-base shadow-sm ring-1 ring-slate-200">
+        <dt className="text-slate-500">{t('Date')}</dt>
+        <dd className="font-semibold text-slate-900">{day(today())}</dd>
+      </dl>
       <Step n="1" title={t('Machine')}>
         <MachinePick machines={machines} locations={locations} loc={loc} pickLocation={pickLocation} value={machineId} onChange={setMachineId} />
       </Step>
-      <Step n="2" title={t('Hour meter (SMU) now')}>
-        <SmuInput value={smu} onChange={setSmu} photo={meter} onPhoto={setMeter} unit={unit} />
+      <Step n="2" title={t('Hour meter (SMU)')}>
+        <SmuInput
+          value={smu}
+          onChange={(v) => {
+            setSmu(v)
+            setReadNote(null)
+          }}
+          photo={meter}
+          onPhoto={takeMeter}
+          unit={unit}
+          hint={reading ? t('Reading the meter from the photo…') : readNote ? null : last ? t('Last reading: {smu} {unit} on {date}', { smu: n(last.smu), unit, date: shortDay(last.date) }) : t('Take a photo of the meter — the number is read for you.')}
+        />
+        {readNote && <p className={`mt-1.5 text-sm font-medium ${readNote.ok ? 'text-green-700' : 'text-amber-700'}`}>{readNote.text}</p>}
       </Step>
+      <div className="grid grid-cols-2 gap-2">
+        <button type="button" aria-pressed={mode === 'service'} onClick={() => setMode('service')} className={tab(mode === 'service')}>
+          {t('Service')}
+        </button>
+        <button type="button" aria-pressed={mode === 'repair'} onClick={() => setMode('repair')} className={tab(mode === 'repair')}>
+          {t('Repair')}
+        </button>
+      </div>
 
-      {machine && !check && (
-        <p className="rounded-2xl bg-amber-50 p-4 text-sm text-amber-900">
-          {t('No service schedule is set for this machine yet, so it cannot be checked here. You can still send; the office will check it.')}
-        </p>
-      )}
-      {check && (
-        <div className="space-y-3 rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-200">
-          <Line label={t('Last service')} value={`${n(machine.last_service_smu)} ${unit}${machine.last_service_date ? ` · ${shortDay(machine.last_service_date)}` : ''}`} />
-          <Line label={t('This service')} value={t('{interval} {unit} service at {due} {unit}', { interval: n(check.interval), due: n(check.due), unit })} />
-          <WindowBar check={check} smu={smu} />
-          {check.state === 'ok' && (
-            <p className="flex items-start gap-2 rounded-xl bg-green-100 p-3 text-base font-semibold text-green-800">
-              <IconCheck width={20} height={20} className="mt-0.5 shrink-0" />
-              {t('In the service window ({gap}). You can send.', {
-                gap: check.gap === 0 ? t('due now') : t(check.gap < 0 ? '{n} {unit} early' : '{n} {unit} over', { n: n(Math.abs(check.gap)), unit })
-              })}
+      {mode === 'service' && (
+        <>
+          {!machine && <p className="rounded-2xl bg-slate-100 p-4 text-sm text-slate-600">{t('Choose the machine to see its service window.')}</p>}
+          {machine && !check && (
+            <p className="rounded-2xl bg-amber-50 p-4 text-sm text-amber-900">
+              {t('No service schedule is set for this machine yet, so it cannot be checked here. You can still send; the office will check it.')}
             </p>
           )}
-          {check.state === 'early' && (
-            <p className="flex items-start gap-2 rounded-xl bg-orange-100 p-3 text-base font-semibold text-orange-800">
-              <IconWarning width={20} height={20} className="mt-0.5 shrink-0" />
-              {t('Too early. {more} {unit} more — you can request from {from} {unit}.', { more: n(check.from - Number(smu)), from: n(check.from), unit })}
-            </p>
+          {check && (
+            <div className="space-y-3 rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-200">
+              <Line label={t('Last service')} value={`${n(machine.last_service_smu)} ${unit}${machine.last_service_date ? ` · ${shortDay(machine.last_service_date)}` : ''}`} />
+              <Line label={t('This service')} value={t('{interval} {unit} service at {due} {unit}', { interval: n(check.interval), due: n(check.due), unit })} />
+              <WindowBar check={check} smu={smu} />
+              {check.state === null && <p className="rounded-xl bg-slate-100 p-3 text-sm text-slate-600">{t('Enter the hour meter to check the service window.')}</p>}
+              {check.state === 'ok' && (
+                <p className="flex items-start gap-2 rounded-xl bg-green-100 p-3 text-base font-semibold text-green-800">
+                  <IconCheck width={20} height={20} className="mt-0.5 shrink-0" />
+                  {t('In the service window ({gap}). You can send.', {
+                    gap: check.gap === 0 ? t('due now') : t(check.gap < 0 ? '{n} {unit} early' : '{n} {unit} over', { n: n(Math.abs(check.gap)), unit })
+                  })}
+                </p>
+              )}
+              {check.state === 'early' && (
+                <p className="flex items-start gap-2 rounded-xl bg-orange-100 p-3 text-base font-semibold text-orange-800">
+                  <IconWarning width={20} height={20} className="mt-0.5 shrink-0" />
+                  {t('Too early. {more} {unit} more — you can request from {from} {unit}.', { more: n(check.from - Number(smu)), from: n(check.from), unit })}
+                </p>
+              )}
+              {check.state === 'late' && (
+                <p className="flex items-start gap-2 rounded-xl bg-red-100 p-3 text-base font-semibold text-red-800">
+                  <IconWarning width={20} height={20} className="mt-0.5 shrink-0" />
+                  {t('Late by {n} {unit}. Send the request now.', { n: n(check.gap), unit })}
+                </p>
+              )}
+            </div>
           )}
-          {check.state === 'late' && (
-            <p className="flex items-start gap-2 rounded-xl bg-red-100 p-3 text-base font-semibold text-red-800">
-              <IconWarning width={20} height={20} className="mt-0.5 shrink-0" />
-              {t('Late by {n} {unit}. Send the request now.', { n: n(check.gap), unit })}
-            </p>
-          )}
-        </div>
+        </>
       )}
 
-      <Step n="3" title={t('Preferred date')} dim={early}>
-        <input type="date" min={today()} value={date} onChange={(e) => setDate(e.target.value)} disabled={early} className={big} />
-      </Step>
-      {machine && !early && (
-        <p className="rounded-2xl bg-white px-4 py-3 text-sm text-slate-700 shadow-sm ring-1 ring-slate-200">
-          {t('Will be sent to:')} <span className="font-bold">{supplier ? supplier.name : t('the office (it picks the workshop)')}</span>
-          {supplier ? t(' · after the office approves') : ''}
-        </p>
+      {mode === 'repair' && (
+        <>
+          <Step n="3" title={t('What is the problem?')}>
+            <Chips options={PROBLEMS} value={category} onChange={setCategory} />
+            {category === 'Others' && (
+              <>
+                <p className="mb-1 mt-3 text-sm text-slate-500">{t('Tell us more — write it, or record a voice message')}</p>
+                <textarea value={detail} onChange={(e) => setDetail(e.target.value)} maxLength={300} rows={2} className={`${big.replace('h-14 ', '')} py-3`} placeholder={t('e.g. Hydraulic leak at boom cylinder')} />
+                <VoiceNote value={voice} onChange={setVoice} />
+              </>
+            )}
+          </Step>
+          <Step n="4" title={t('Can the machine still work?')}>
+            <div className="grid grid-cols-2 gap-2">
+              <button type="button" onClick={() => setStopped(false)} aria-pressed={stopped === false} className={`h-14 rounded-2xl text-base font-semibold ${stopped === false ? 'border-2 border-brand bg-brand-light text-brand-dark' : 'border border-slate-300 bg-white text-slate-800'}`}>
+                {t('Yes, still working')}
+              </button>
+              <button type="button" onClick={() => setStopped(true)} aria-pressed={stopped === true} className={`h-14 rounded-2xl text-base font-bold ${stopped === true ? 'border-2 border-red-600 bg-red-50 text-red-700' : 'border border-slate-300 bg-white text-slate-800'}`}>
+                {t('No, stopped')}
+              </button>
+            </div>
+          </Step>
+          <Step n="5" title={t('Photos or video (optional)')}>
+            <FileTiles
+              files={files}
+              video
+              onAdd={(f) => setFiles((x) => [...x, f].slice(0, MAX_FILES))}
+              onRemove={(i) => setFiles((x) => x.filter((_, k) => k !== i))}
+              slots={
+                files.length < MAX_FILES
+                  ? [
+                      { kind: 'photo', id: 'camera', capture: true, label: <><IconCamera width={26} height={26} />{t('Take photo')}</> },
+                      { kind: 'photo', id: 'gallery', label: <><span className="text-2xl leading-none">+</span>{t('From gallery')}</> }
+                    ]
+                  : []
+              }
+            />
+            <p className="mt-1.5 text-sm text-slate-500">{t('Add one, several, or none — up to {n}.', { n: MAX_FILES })}</p>
+          </Step>
+        </>
       )}
-      <SendButton busy={busy} disabled={early} sending={t('Sending…')}>
-        {t('Send request')}
-      </SendButton>
+
+      {mode && (
+        <SendButton busy={busy || reading} disabled={early} sending={reading ? t('Reading the meter from the photo…') : t('Sending…')}>
+          {t('Send Request')}
+        </SendButton>
+      )}
       {early && <p className="text-center text-sm text-slate-500">{t('Meter reading wrong? Retake the photo and fix the number.')}</p>}
     </FormShell>
+  )
+}
+
+const MAX_FILES = 10
+const MAX_VOICE_SECONDS = 120
+
+// A voice message, for workers who find writing hard: tap to record, tap to
+// stop, listen, delete. Kept as one file of kind 'voice'.
+function VoiceNote({ value, onChange }) {
+  const t = useT()
+  const [rec, setRec] = useState(null) // { recorder, stream, startedAt }
+  const [secs, setSecs] = useState(0)
+  const [err, setErr] = useState('')
+  const chunks = useRef([])
+  const supported = typeof window !== 'undefined' && 'MediaRecorder' in window && navigator.mediaDevices?.getUserMedia
+
+  useEffect(() => {
+    if (!rec) return
+    const id = setInterval(() => {
+      const s = Math.floor((Date.now() - rec.startedAt) / 1000)
+      setSecs(s)
+      if (s >= MAX_VOICE_SECONDS) rec.recorder.stop()
+    }, 250)
+    return () => clearInterval(id)
+  }, [rec])
+  // Leaving the form while recording: stop the microphone.
+  useEffect(() => () => rec?.stream.getTracks().forEach((tr) => tr.stop()), [rec])
+
+  async function start() {
+    setErr('')
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+      const type = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4'].find((x) => MediaRecorder.isTypeSupported?.(x))
+      const recorder = new MediaRecorder(stream, type ? { mimeType: type } : undefined)
+      chunks.current = []
+      recorder.ondataavailable = (e) => e.data.size && chunks.current.push(e.data)
+      recorder.onstop = () => {
+        stream.getTracks().forEach((tr) => tr.stop())
+        const mime = (recorder.mimeType || type || 'audio/webm').split(';')[0]
+        const blob = new Blob(chunks.current, { type: mime })
+        setRec(null)
+        if (!blob.size) return setErr(t('Nothing was recorded. Try again.'))
+        const file = new File([blob], `voice.${/webm/.test(mime) ? 'webm' : 'mp4'}`, { type: mime })
+        onChange({ file, kind: 'voice', url: URL.createObjectURL(file) })
+      }
+      recorder.start()
+      setSecs(0)
+      setRec({ recorder, stream, startedAt: Date.now() })
+    } catch {
+      setErr(t('The microphone could not be used. Allow the microphone for this app and try again.'))
+    }
+  }
+
+  function remove() {
+    if (value?.url) URL.revokeObjectURL(value.url)
+    onChange(null)
+  }
+
+  if (!supported) return null
+  const clock = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
+  return (
+    <div className="mt-2">
+      {value ? (
+        <div className="flex items-center gap-2 rounded-2xl bg-white p-2 ring-1 ring-slate-200">
+          <audio src={value.url} controls className="h-11 min-w-0 flex-1" />
+          <button type="button" onClick={remove} className="h-11 shrink-0 rounded-xl border border-slate-300 px-3 text-base font-semibold text-slate-700" aria-label={t('Delete voice message')}>
+            {t('Delete')}
+          </button>
+        </div>
+      ) : rec ? (
+        <button type="button" onClick={() => rec.recorder.stop()} className="flex h-14 w-full items-center justify-center gap-3 rounded-2xl bg-red-600 text-lg font-bold text-white">
+          <span className="h-3 w-3 animate-pulse rounded-full bg-white" />
+          {t('Recording {time} — tap to stop', { time: clock(secs) })}
+        </button>
+      ) : (
+        <button type="button" onClick={start} className="flex h-14 w-full items-center justify-center gap-2 rounded-2xl border-2 border-brand bg-white text-lg font-bold text-brand active:bg-brand-light">
+          <IconMic width={24} height={24} />
+          {t('Record voice message')}
+        </button>
+      )}
+      {err && <p className="mt-1.5 text-sm font-medium text-red-700">{err}</p>}
+    </div>
   )
 }
 

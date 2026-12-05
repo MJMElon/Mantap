@@ -8,7 +8,7 @@ const CMMS_ANON = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIs
 let client: ReturnType<typeof createClient> | null = null;
 const cmms = () => (client ??= createClient(CMMS_URL, CMMS_ANON, { auth: { persistSession: true, autoRefreshToken: true, storageKey: 'mjm-portal-auth' } }));
 
-export interface CmmsMachine { id: string; name: string; machine_type: string; location_id: string | null; reg_no?: string | null; is_active?: boolean | null }
+export interface CmmsMachine { id: string; name: string; machine_type: string; location_id: string | null; reg_no?: string | null; is_active?: boolean | null; daily_status?: boolean | null }
 
 const key = (s: unknown) => String(s ?? '').trim().toLowerCase();
 
@@ -29,10 +29,14 @@ export async function cmmsMachinesFor(company: { id: string; name: string }, loc
   if (!co) return [];
   const [{ data: locsRaw }, { data: machines }] = await Promise.all([
     db.from('machinery_company_locations').select('id, name, short_name, intranet_id').eq('company_id', co.id),
-    db.from('machinery_machines').select('id, name, machine_type, location_id, reg_no, is_active').eq('company_id', co.id).order('name'),
+    db.from('machinery_machines').select('*').eq('company_id', co.id).order('name'),
   ]);
   const locs = (locsRaw ?? []) as unknown as Loc[];
   const loc = locs.find((l) => [l.name, l.short_name].map(key).includes(key(location)));
-  const all = ((machines ?? []) as unknown as CmmsMachine[]).filter((m) => m.is_active !== false);
+  const active = ((machines ?? []) as unknown as CmmsMachine[]).filter((m) => m.is_active !== false);
+  // Only the machines ticked "Daily status update (Mantap)" in CMMS 2 → Machinery Profile
+  // (same rule as the Machinery page). Before that column exists every machine is shown.
+  const hasDaily = active.some((m) => 'daily_status' in m);
+  const all = active.filter((m) => !hasDaily || m.daily_status);
   return loc ? all.filter((m) => !m.location_id || m.location_id === loc.id) : all;
 }

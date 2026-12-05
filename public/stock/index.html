@@ -1214,7 +1214,7 @@
 <script>
 // APP_BUILD is checked by the auto-refresh guard below.
 // Bump this string whenever code is deployed to force stale cached pages to reload.
-var APP_BUILD = '20261205-112';
+var APP_BUILD = '20261205-113';
 (function () {
     var _vr = window.location.search.indexOf('_vr') !== -1;
     // Legacy guard: very old cached pages have no APP_BUILD at all.
@@ -9570,6 +9570,31 @@ function clearEditTxnPicture() { _mtpSetPhotos('editTxn', []); }
 
 // Re-evaluate manuring wrap when type changes inside the edit modal
 document.getElementById('editTxnType').addEventListener('change', () => toggleEditManuringWrap(null));
+
+// Mantap: in the edit form the Block list follows the chosen round, like the new-transaction form
+function editTxnActiveRound() {
+    const mw = document.getElementById('editTxnManuringWrap'), mr = document.getElementById('editTxnManuringRound');
+    if (mr && mr.value && !(mw && mw.classList.contains('hidden'))) {
+        const r = manuringRounds.find(x => String(x.id) === String(mr.value)); if (r) return r;
+    }
+    const fw = document.getElementById('editTxnMaintWrap'), fm = document.getElementById('editTxnMaintRound');
+    if (fm && fm.value && !(fw && fw.classList.contains('hidden'))) {
+        const r = fieldMaintRounds.find(x => String(x.id) === String(fm.value)); if (r) return r;
+    }
+    return null;
+}
+function refreshEditTxnLocation() {
+    const locSel = document.getElementById('editTxnLocation');
+    if (!locSel) return;
+    const prev = locSel.value;
+    if (document.getElementById('editTxnType').value === 'In') return; // In Store goes to the store, not a block: kept as is
+    locSel.innerHTML = buildLocationOptionsHtml(editTxnActiveRound());
+    if (prev && [...locSel.options].some(o => o.value === prev)) locSel.value = prev; // keep the block if the round has it
+}
+['editTxnManuringRound', 'editTxnMaintRound'].forEach(function (id) {
+    const el = document.getElementById(id);
+    if (el) el.addEventListener('change', refreshEditTxnLocation);
+});
 
 function saveEditTransaction() {
     const id  = parseInt(document.getElementById('editTxnId').value, 10);

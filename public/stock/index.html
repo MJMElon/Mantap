@@ -1214,7 +1214,7 @@
 <script>
 // APP_BUILD is checked by the auto-refresh guard below.
 // Bump this string whenever code is deployed to force stale cached pages to reload.
-var APP_BUILD = '20261204-101';
+var APP_BUILD = '20261205-106';
 (function () {
     var _vr = window.location.search.indexOf('_vr') !== -1;
     // Legacy guard: very old cached pages have no APP_BUILD at all.
@@ -2019,7 +2019,7 @@ var APP_BUILD = '20261204-101';
                 <!-- Header -->
                 <div style="background:#fff;border-bottom:1px solid #E2E8F0;padding:12px 20px;display:flex;align-items:center;justify-content:center;position:sticky;top:0;z-index:10;">
                     <button onclick="navToSection('estate_hub')" style="position:absolute;left:16px;background:none;border:none;cursor:pointer;font-size:26px;color:#374151;line-height:1;padding:0 8px;-webkit-tap-highlight-color:transparent;">&#8249;</button>
-                    <h2 style="font-size:17px;font-weight:800;color:#0F172A;font-family:Inter,sans-serif;margin:0;text-align:center;">&#128230; Stok</h2>
+                    <h2 style="font-size:17px;font-weight:800;color:#0F172A;font-family:Inter,sans-serif;margin:0;text-align:center;" data-i18n="mobile_stok_header">&#128230; Stok</h2>
                 </div>
                 <!-- 2×2 category cards -->
                 <div style="padding:20px 16px;display:grid;grid-template-columns:1fr 1fr;gap:14px;">
@@ -2063,7 +2063,7 @@ var APP_BUILD = '20261204-101';
         <!-- ============ PAGE 3: STOCK TRANSACTION ============ -->
         <section id="transactions" class="page-section">
             <div id="txnMobileBack" style="background:#fff;border-bottom:1px solid #E2E8F0;padding:16px 20px;display:flex;align-items:center;justify-content:center;position:sticky;top:0;z-index:10;">
-                <h2 style="font-size:17px;font-weight:800;color:#0F172A;font-family:Inter,sans-serif;margin:0;text-align:center;">Rekod Stok</h2>
+                <h2 style="font-size:17px;font-weight:800;color:#0F172A;font-family:Inter,sans-serif;margin:0;text-align:center;" data-i18n="hub_record_stock">Rekod Stok</h2>
             </div>
             <div class="htab-bar">
                 <button class="htab-btn active" data-target="transactions" onclick="navigateToSection('transactions')" data-i18n="tab_record_stock">Record Stock</button>
@@ -4848,7 +4848,18 @@ const SUPABASE_URL = 'https://pxzvayptwpvuvlenmdwp.supabase.co';
 // IMPORTANT: Only the anon/public JWT key is used in the browser.
 // The secret key (sb_secret_*) must NEVER be placed here — it is for server-side use only.
 const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_tKap42sXnzGzmVUoLAw4xQ__bkXq8l_';
-const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
+// Mantap: a preview (the Super Admin or an Intranet person opening the mobile view as
+// themselves) is signed in under the Mantap portal's key, not as a worker. Use that
+// sign-in, so Supabase returns the estate's items, blocks and records (it returns
+// nothing to a visitor who is not signed in).
+const _mtpAuthKey = (function () {
+    try {
+        var s = JSON.parse(localStorage.getItem('opp_auth_session') || 'null');
+        if (s && s.preview && localStorage.getItem('mantap-admin-auth')) return 'mantap-admin-auth';
+    } catch (e) {}
+    return null;
+})();
+const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, _mtpAuthKey ? { auth: { storageKey: _mtpAuthKey } } : {});
 
 /* Authentication is now handled by Supabase Auth (supabase.auth.signInWithPassword).
    Passwords are never stored in port_users — that table holds only profile data. */
@@ -4902,6 +4913,7 @@ let maintClaims      = []; // { id, roundId, roundName, blockName, claimedArea, 
 let chemIngredients  = []; // { id, name, itemId, itemName, unit, maxDosage }
 let rainfallTxns     = []; // { id, date, mm, picture, createdAt }
 let estateBlocks     = []; // { division, phase, block } from port_estate_blocks
+let estateBlocksAll  = []; // Mantap: blocks of every Estate Info period { project_id, division, phase, block, palm_count }
 
 // Snapshot of last-known ids per estate+table for Supabase delete sync
 const lastKnownIds = {
@@ -4940,6 +4952,7 @@ function loadEstateData(estate) {
     lastKnownIds.port_chem_ingredients   = new Set(chemIngredients.map(r => r.id));
     lastKnownIds.port_rainfall_txns      = new Set(rainfallTxns.map(r => r.id));
     estateBlocks = []; // reset on estate switch; repopulated by loadFromSupabase()
+    estateBlocksAll = [];
 }
 
 // Show a spinner + disable a save button while an operation is in flight.
@@ -5285,12 +5298,26 @@ function _hideDashLoadingSpinner() {
     });
 }
 
+/* Mantap (from Plantation Operation stock/lib.js): blocks of the estate's CURRENT Estate Info
+   period only. Estate Info keeps history: port_estate_projects has one 'current' project per
+   location and older 'archived' ones, each with its own set of port_estate_blocks (project_id).
+   Reading by estate alone returns every period (each block repeated).
+   No current project (data from before projects existed) → the blocks with no project. */
+async function loadCurrentEstateBlocks(client, estate, columns) {
+    const pr = await client.from('port_estate_projects').select('id').eq('estate', estate).eq('status', 'current')
+        .order('created_at', { ascending: false }).order('id', { ascending: false }).limit(1);
+    if (pr.error) return { data: null, error: pr.error };
+    let q = client.from('port_estate_blocks').select(columns).eq('estate', estate);
+    q = (pr.data && pr.data.length) ? q.eq('project_id', pr.data[0].id) : q.is('project_id', null);
+    return q.order('sort_order').order('id'); // Mantap: the order the blocks have in Estate Info
+}
+
 async function loadFromSupabase() {
     if (!activeEstate) return;
     _showDashLoadingSpinner();
     try {
         const [itemsRes, locsRes, txnsRes, roundsRes,
-               fmRoundsRes, claimsRes, chemRes, rainfallRes, estBlocksRes] = await Promise.all([
+               fmRoundsRes, claimsRes, chemRes, rainfallRes, estBlocksRes, allBlocksRes] = await Promise.all([
             supabaseClient.from('port_items').select('*').eq('estate', activeEstate),
             supabaseClient.from('port_locations').select('*').eq('estate', activeEstate),
             supabaseClient.from('port_transactions').select('*').eq('estate', activeEstate),
@@ -5299,7 +5326,8 @@ async function loadFromSupabase() {
             supabaseClient.from('port_maint_claims').select('*').eq('estate', activeEstate),
             supabaseClient.from('port_chem_ingredients').select('*').eq('estate', activeEstate),
             supabaseClient.from('port_rainfall_txns').select('*').eq('estate', activeEstate),
-            supabaseClient.from('port_estate_blocks').select('division,phase,block,palm_count').eq('estate', activeEstate).order('division').order('phase').order('block')
+            loadCurrentEstateBlocks(supabaseClient, activeEstate, 'division,phase,block,palm_count,sort_order'), // Mantap: current Estate Info period only (Plantation Operation stock/lib.js)
+            supabaseClient.from('port_estate_blocks').select('project_id,division,phase,block,palm_count').eq('estate', activeEstate) // Mantap: palms for rounds planned on an older Estate Info
         ]);
 
         if (itemsRes.error)    console.error('[Supabase] load items',          itemsRes.error);
@@ -5398,6 +5426,7 @@ async function loadFromSupabase() {
             }
         }
         if (!estBlocksRes.error && estBlocksRes.data !== null) estateBlocks = estBlocksRes.data;
+        if (!allBlocksRes.error && allBlocksRes.data !== null) estateBlocksAll = allBlocksRes.data;
 
         // Cache all tables with estate-scoped localStorage keys
         const keys = getEstateKeys(activeEstate);
@@ -6341,17 +6370,42 @@ function saveManuringRound() {
     });
 }
 
-// Total palms across every registered block (used for budget calc when no blocks specified)
-function getTotalPalms() {
+// Mantap: palms come from Estate Info (port_estate_blocks.palm_count), as in Plantation
+// Operation's Budget module. A round uses the Estate Info period it was planned on
+// (estateProjectId); otherwise the current one. The old block list (port_locations) is
+// only a fallback for blocks Estate Info does not have.
+function _mtpRoundEstateBlocks(round) {
+    var pid = round && round.estateProjectId;
+    if (pid != null && pid !== '') {
+        var set = estateBlocksAll.filter(function(b) { return String(b.project_id) === String(pid); });
+        if (set.length) return set;
+    }
+    return estateBlocks;
+}
+function _mtpBlockPalms(round, blockName) {
+    var b = _mtpRoundEstateBlocks(round).find(function(r) { return _estateBlockLabel(r) === blockName; });
+    if (b) return parseInt(b.palm_count, 10) || 0;
+    var l = locations.find(function(x) { return x.name === blockName; });
+    return l ? (parseInt(l.numPalms, 10) || 0) : 0;
+}
+// Block names of a round: its own blocks, else every block of its Estate Info
+function _mtpRoundBlockNames(round) {
+    if (round && round.blocks && round.blocks.length > 0) return round.blocks;
+    var set = _mtpRoundEstateBlocks(round);
+    return set.length ? set.map(_estateBlockLabel) : locations.map(function(l) { return l.name; });
+}
+
+// Total palms across every block (used for budget calc when no blocks specified)
+function getTotalPalms(round) {
+    var set = _mtpRoundEstateBlocks(round);
+    if (set.length) return set.reduce(function(s, b) { return s + (parseInt(b.palm_count, 10) || 0); }, 0);
     return locations.reduce((s, l) => s + (parseInt(l.numPalms, 10) || 0), 0);
 }
 
 // Palms for a specific set of block names
-function getPalmsForBlocks(blockNames) {
-    if (!blockNames || blockNames.length === 0) return getTotalPalms();
-    return locations
-        .filter(l => blockNames.includes(l.name))
-        .reduce((s, l) => s + (parseInt(l.numPalms, 10) || 0), 0);
+function getPalmsForBlocks(blockNames, round) {
+    if (!blockNames || blockNames.length === 0) return getTotalPalms(round);
+    return blockNames.reduce(function(s, n) { return s + _mtpBlockPalms(round, n); }, 0);
 }
 
 // Returns kg per unit for a round, sourced from the round's stored kgPerUnit
@@ -6376,8 +6430,8 @@ function calcRoundBudget(round) {
     const kg       = parseFloat(round.kgPerPalm) || 0;
     const kgPerUnit = getKgPerUnit(round);
     const palms    = round.blocks && round.blocks.length > 0
-        ? getPalmsForBlocks(round.blocks)
-        : getTotalPalms();
+        ? getPalmsForBlocks(round.blocks, round)
+        : getTotalPalms(round);
     return (palms * kg) / kgPerUnit;
 }
 
@@ -6442,8 +6496,8 @@ function renderManuringRounds() {
             `<span class="inline-block bg-green-100 text-green-800 text-xs px-2 py-0.5 rounded-full mr-1 mb-1">${b}</span>`
         ).join('');
         const palmsUsed = r.blocks && r.blocks.length > 0
-            ? getPalmsForBlocks(r.blocks).toLocaleString()
-            : getTotalPalms().toLocaleString();
+            ? getPalmsForBlocks(r.blocks, r).toLocaleString()
+            : getTotalPalms(r).toLocaleString();
         const pkgUnit = getRoundPkgUnit(r);
         const kgLabel = `<span class="text-xs text-gray-400">(${r.kgPerPalm || 0} kg/palm × ${palmsUsed} palms ÷ ${getKgPerUnit(r)} kg/${pkgUnit})</span>`;
         const isActive = r.active !== false; // default true if field absent
@@ -6527,8 +6581,7 @@ function renderManuringHistory() {
 function calcBlockBudget(round, blockName) {
     const kg       = parseFloat(round.kgPerPalm) || 0;
     const kgPerUnit = getKgPerUnit(round);
-    const loc      = locations.find(l => l.name === blockName);
-    const palms    = loc ? (parseInt(loc.numPalms, 10) || 0) : 0;
+    const palms    = _mtpBlockPalms(round, blockName); // Mantap: from Estate Info
     return (palms * kg) / kgPerUnit;
 }
 
@@ -6592,9 +6645,7 @@ function renderRoundProgress() {
     const blockRows = [];
     manuringRounds.forEach(r => {
         // Use the blocks defined on the round; fall back to all locations
-        const roundBlocks = r.blocks && r.blocks.length > 0
-            ? r.blocks
-            : locations.map(l => l.name);
+        const roundBlocks = _mtpRoundBlockNames(r); // Mantap: else every Estate Info block
 
         roundBlocks.forEach(blockName => {
             const applied  = calcBlockApplied(r.id, blockName);
@@ -6687,10 +6738,15 @@ function rebuildCategoryDropdowns() {
     const d = I18N[currentLang] || I18N['en'];
 
     if (txnSel) {
-        const prev = txnSel.value;
+        // Mobile (Baja / Racun / Anak Sawit): the form is locked to that category.
+        // It stays selected even when this location has no item of it yet —
+        // otherwise the form falls back to "no category" and lists every item.
+        const frozen = txnSel.dataset.frozenCategory || '';
+        const txnCats = frozen && !ordered.includes(frozen) ? [...ordered, frozen] : ordered;
+        const prev = frozen || txnSel.value;
         txnSel.innerHTML = `<option value="">${d.select_category || '-- Select Category --'}</option>` +
-            ordered.map(c => `<option value="${c}">${c}</option>`).join('');
-        if (prev && ordered.includes(prev)) txnSel.value = prev;
+            txnCats.map(c => `<option value="${c}">${c}</option>`).join('');
+        if (prev && txnCats.includes(prev)) txnSel.value = prev;
     }
     if (filterSel) {
         const prev = filterSel.value;
@@ -6728,7 +6784,9 @@ function populateItemDropdowns() {
  * all items are shown.
  */
 function filterTxnItemsByCategory() {
-    const selectedCat = document.getElementById('txnCategory').value;
+    // A locked (mobile) category always wins over the dropdown's own value
+    const catSel      = document.getElementById('txnCategory');
+    const selectedCat = catSel.dataset.frozenCategory || catSel.value;
     const txnSel      = document.getElementById('txnItem');
     const prevVal     = txnSel.value; // preserve current selection
 
@@ -6739,7 +6797,9 @@ function filterTxnItemsByCategory() {
         : nonTools;
 
     const d = I18N[currentLang] || I18N['en'];
-    txnSel.innerHTML = `<option value="">${d.select_item}</option>` +
+    // A locked category with no item at this location: say so instead of an empty list
+    const emptyLocked = catSel.dataset.frozenCategory && !filtered.length;
+    txnSel.innerHTML = `<option value="">${emptyLocked ? (d.mobile_no_items || 'Tiada item.') : d.select_item}</option>` +
         filtered.map(i => `<option value="${i.id}">${i.name}</option>`).join('');
 
     // Restore previous selection if it still exists in the filtered list
@@ -7692,7 +7752,7 @@ function renderMaintPctTracker() {
         var tpMIdx  = tp ? parseInt(tp.split('-')[1],10)-1 : -1;
         var tpLabel = tpMIdx>=0 ? MN[tpMIdx]+' '+tp.slice(0,4) : '--';
 
-        var roundBlocks = r.blocks && r.blocks.length>0 ? r.blocks : locations.map(function(l){return l.name;});
+        var roundBlocks = _mtpRoundBlockNames(r); // Mantap: else every Estate Info block
         var totalArea   = roundBlocks.reduce(function(s,b){
             var loc = locations.find(function(l){return l.name===b;});
             return s + (loc ? parseFloat(loc.area)||0 : 0);
@@ -9685,6 +9745,9 @@ const I18N = {
         mobile_lbl_transaksi:    'Transactions',
         mobile_lbl_rekod:        'Record',
         mobile_rf_header_short:  'Rainfall',
+        mobile_stok_header:      '📦 Stock',   // Mantap: Stock page title
+        hub_stok:                'Stock',
+        hub_hujan:               'Rainfall',
         hub_hujan_sub:           'Record & rainfall report',
         mobile_rf_header:        '🌧️ Rainfall',
         mobile_rf_card_rekod:    'Rainfall Record',
@@ -10218,6 +10281,9 @@ const I18N = {
         mobile_lbl_transaksi:    'Transaksi',
         mobile_lbl_rekod:        'Rekod',
         mobile_rf_header_short:  'Hujan',
+        mobile_stok_header:      '📦 Stok',    // Mantap: Stock page title
+        hub_stok:                'Stok',
+        hub_hujan:               'Hujan',
         hub_hujan_sub:           'Rekod & laporan hujan',
         mobile_rf_header:        '🌧️ Hujan',
         mobile_rf_card_rekod:    'Rekod Hujan',
@@ -14323,9 +14389,7 @@ function renderFertRecord() {
     const itemId      = round.fertilizerItemId;
 
     // Blocks for this round — sorted in natural numeric order
-    const roundBlocks = ((round.blocks && round.blocks.length > 0)
-        ? round.blocks
-        : locations.map(l => l.name))
+    const roundBlocks = _mtpRoundBlockNames(round) // Mantap: else every Estate Info block
         .slice()
         .sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }));
 
@@ -14335,8 +14399,7 @@ function renderFertRecord() {
         const appliedPkg = kgPerUnit > 0 ? appliedKg / kgPerUnit : appliedKg;
         const budgetPkg  = calcBlockBudget(round, bName);
         const pct        = budgetPkg > 0 ? (appliedPkg / budgetPkg) * 100 : 0;
-        const loc        = locations.find(l => l.name === bName);
-        const palms      = loc ? (parseInt(loc.numPalms, 10) || 0) : 0;
+        const palms      = _mtpBlockPalms(round, bName); // Mantap: from Estate Info
         return { bName, appliedPkg, budgetPkg, pct, palms };
     });
     const totalApplied = blockSummary.reduce((s, b) => s + b.appliedPkg, 0);
@@ -14475,8 +14538,7 @@ function renderFertRecord() {
     // Detail pivot table
     const nCols   = 2 + roundBlocks.length + 2; // Date + QtyIn + blocks + TotalOut + Balance
     const blockHdrs = roundBlocks.map(b => {
-        const loc   = locations.find(l => l.name === b);
-        const palms = loc ? (parseInt(loc.numPalms, 10) || 0) : 0;
+        const palms = _mtpBlockPalms(round, b); // Mantap: from Estate Info
         return `<th style="padding:5px 8px;text-align:right;border:1px solid #dcfce7;min-width:80px;background:#dcfce7;">${b}<br/><span style="font-weight:400;font-size:11px;">${palms.toLocaleString()} palms</span></th>`;
     }).join('');
     const totalPalmsStr = totalPalms.toLocaleString() + ' palms';
@@ -14538,8 +14600,7 @@ function _getFertRecordPivotData() {
     const kgPerUnit   = getKgPerUnit(round);
     const pkgUnit     = getRoundPkgUnit(round);
     const itemId      = round.fertilizerItemId;
-    const roundBlocks = (round.blocks && round.blocks.length > 0)
-        ? round.blocks : locations.map(l => l.name);
+    const roundBlocks = _mtpRoundBlockNames(round); // Mantap: else every Estate Info block
     const fromFilter = (document.getElementById('fertRecordFrom') || {}).value || '';
     const toFilter   = (document.getElementById('fertRecordTo')   || {}).value || '';
 
@@ -14645,8 +14706,7 @@ function exportFertRecord() {
     // Detail headers
     const blockCols = roundBlocks.length;
     wsRows.push(['Date', 'Quantity In (' + pkgUnit + ')', ...roundBlocks.map(b => {
-        const loc = locations.find(l => l.name === b);
-        const palms = loc ? (parseInt(loc.numPalms, 10) || 0) : 0;
+        const palms = _mtpBlockPalms(round, b); // Mantap: from Estate Info
         return b + '\n(' + palms.toLocaleString() + ' palms)';
     }), 'Total Quantity Out (' + pkgUnit + ')', 'Balance (' + pkgUnit + ')']);
 

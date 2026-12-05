@@ -15,6 +15,7 @@ const MS = {
   'Which machine broke down?': 'Jentera mana yang rosak?',
   'Tap the machine that broke down': 'Tekan jentera yang rosak',
   'No machine': 'Tiada jentera',
+  'No machine is set for daily update yet. The office ticks them in CMMS 2 → Machinery Profile.': 'Belum ada jentera untuk kemas kini harian. Pejabat akan tandakan di CMMS 2 → Profil Jentera.',
   'You cannot send machine requests. Ask the office.': 'Anda tidak boleh hantar permintaan jentera. Tanya pejabat.',
   'Excavator': 'Jengkaut',
   'Tractor': 'Traktor',

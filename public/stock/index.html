@@ -1214,7 +1214,7 @@
 <script>
 // APP_BUILD is checked by the auto-refresh guard below.
 // Bump this string whenever code is deployed to force stale cached pages to reload.
-var APP_BUILD = '20261205-113';
+var APP_BUILD = '20261205-114';
 (function () {
     var _vr = window.location.search.indexOf('_vr') !== -1;
     // Legacy guard: very old cached pages have no APP_BUILD at all.
@@ -6711,6 +6711,12 @@ function toggleRoundActive(id, isActive) {
 }
 
 // Render the application history (fertilizer Out transactions linked to a round)
+// Mantap: show a stored date (yyyy-mm-dd) as dd/mm/yyyy
+function _mtpDmy(v) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(v || '');
+    return m ? m[3] + '/' + m[2] + '/' + m[1] : (v || '');
+}
+
 function renderManuringHistory() {
     const body = document.getElementById('manuringHistoryBody');
     if (!body) return; // element removed — exit silently
@@ -6725,7 +6731,7 @@ function renderManuringHistory() {
         const tr = document.createElement('tr');
         tr.className = 'border-b border-green-100 hover:bg-green-50';
         tr.innerHTML = `
-            <td class="px-3 py-2">${t.date}</td>
+            <td class="px-3 py-2">${_mtpDmy(t.date)}</td>
             <td class="px-3 py-2 font-semibold">${t.manuringRoundName}</td>
             <td class="px-3 py-2">${t.location}</td>
             <td class="px-3 py-2">${t.itemName}</td>
@@ -7158,7 +7164,7 @@ function renderSummary() {
         const d = I18N[currentLang] || I18N['en'];
         const cellCls = 'px-3 py-2 text-center border border-green-100';
         tr.innerHTML = `
-            <td class="${cellCls}" data-label="${d.col_date}"><span class="sum-date-val">${t.date}</span></td>
+            <td class="${cellCls}" data-label="${d.col_date}"><span class="sum-date-val">${_mtpDmy(t.date)}</span></td>
             <td class="${cellCls}" data-label="${d.col_item}">${t.itemName}</td>
             <td class="${cellCls} text-green-700 font-semibold${!qtyIn ? ' em-empty' : ''}" data-label="${d.sum_lbl_qty_in}">${qtyIn}</td>
             <td class="${cellCls} text-red-600 font-semibold${!qtyOut ? ' em-empty' : ''}" data-label="${d.sum_lbl_qty_out}">${qtyOut}</td>
@@ -7622,7 +7628,7 @@ function renderDashboard() {
                         : t.type === 'Out' ? 'text-red-600'
                         : 'text-yellow-700';
         tr.innerHTML = `
-            <td class="px-3 py-2">${t.date}</td>
+            <td class="px-3 py-2">${_mtpDmy(t.date)}</td>
             <td class="px-3 py-2">${t.itemName}</td>
             <td class="px-3 py-2 font-semibold ${typeColour}">${t.type}</td>
             <td class="px-3 py-2">${parseFloat(t.qty).toFixed(2)} ${t.unit}</td>
@@ -16654,7 +16660,7 @@ function renderEstateTransaksi() {
                 '<div style="font-size:11px;font-weight:700;padding:3px 10px;border-radius:99px;background:' + bg + ';color:' + col + ';">' + label + '</div>' +
             '</div>' +
             '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:' + (_locStr ? '4px' : '10px') + ';">' +
-                '<div style="font-size:12px;color:#64748B;font-family:Inter,sans-serif;">' + (t.date || '') + '</div>' +
+                '<div style="font-size:12px;color:#64748B;font-family:Inter,sans-serif;">' + _mtpDmy(t.date) + '</div>' +
                 '<div style="font-size:13px;font-weight:600;color:#374151;font-family:Inter,sans-serif;">' + _dispQty + ' ' + _dispUnit + '</div>' +
             '</div>' +
             (_locStr ? '<div style="font-size:12px;color:#64748B;font-family:Inter,sans-serif;margin-bottom:10px;">📍 ' + _locStr + '</div>' : '') +
@@ -17776,7 +17782,7 @@ function renderToolsCatTransaksi() {
                 '<div style="font-size:11px;font-weight:700;padding:3px 10px;border-radius:99px;background:' + bg + ';color:' + col + ';">' + label + '</div>' +
             '</div>' +
             '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:' + (_worker ? '4px' : '10px') + ';">' +
-                '<div style="font-size:12px;color:#64748B;font-family:Inter,sans-serif;">' + (t.date || '') + '</div>' +
+                '<div style="font-size:12px;color:#64748B;font-family:Inter,sans-serif;">' + _mtpDmy(t.date) + '</div>' +
                 '<div style="font-size:13px;font-weight:600;color:#374151;font-family:Inter,sans-serif;">' + qty + ' ' + unit + '</div>' +
             '</div>' +
             (_worker ? '<div style="font-size:12px;color:#64748B;font-family:Inter,sans-serif;margin-bottom:10px;">👤 ' + _worker + '</div>' : '') +

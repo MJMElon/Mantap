@@ -200,6 +200,20 @@ const MS = {
   Service: 'Servis',
   Repair: 'Baiki',
 
+  'Tell us more — write it, or record a voice message': 'Ceritakan lagi — tulis, atau rakam mesej suara',
+  'Record voice message': 'Rakam mesej suara',
+  'Recording {time} — tap to stop': 'Merakam {time} — tekan untuk berhenti',
+  'Delete voice message': 'Padam mesej suara',
+  Delete: 'Padam',
+  'Nothing was recorded. Try again.': 'Tiada apa yang dirakam. Cuba lagi.',
+  'The microphone could not be used. Allow the microphone for this app and try again.': 'Mikrofon tidak dapat digunakan. Benarkan mikrofon untuk aplikasi ini dan cuba lagi.',
+  'Choose what the problem is.': 'Pilih apa masalahnya.',
+  'Others: write the problem or record a voice message.': 'Lain-lain: tulis masalah atau rakam mesej suara.',
+  'Photos or video (optional)': 'Gambar atau video (pilihan)',
+  'From gallery': 'Dari galeri',
+  'Add one, several, or none — up to {n}.': 'Tambah satu, beberapa, atau tiada — sehingga {n}.',
+  voice: 'suara',
+
   // ---- diesel usage record
   '✓ Before (meter at 0000)': '✓ Sebelum (meter pada 0000)',
   Before: 'Sebelum',

@@ -22,7 +22,7 @@ export const appCompanyId = (waFrom) => (String(waFrom || '').startsWith('app:')
 export const fromApp = (c) => c.source === 'app' || Boolean(appCompanyId(c.wa_from))
 
 // The choices on the worker's forms.
-export const PROBLEMS = ["Won't start", 'Leaking', 'Noise', 'Overheat', 'Tyre / track', 'Electrical', 'Others']
+export const PROBLEMS = ["Won't start", 'Leaking', 'Noise', 'Overheat', 'Others']
 export const PARTS = ['Tyre', 'Battery', 'Hydraulic hose', 'Engine', 'Brake', 'Electrical', 'Others']
 export const ACTIONS_DONE = ['Changed', 'Repaired', 'Adjusted']
 

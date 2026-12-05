@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Spinner } from '../../components/ui.jsx'
-import { IconBack, IconCamera, IconCheck, IconWarning } from '../../components/icons.jsx'
+import { IconBack, IconCamera, IconCheck, IconMic, IconWarning } from '../../components/icons.jsx'
 import { ACTIONS_DONE, PARTS, PROBLEMS, caseNo, caseType, serviceCheck, smuUnit } from '../../lib/cases.js'
 import { readMeterPhoto } from '../../lib/ocr.js'
 import { lastSmu, listMachines, removeCaseFile, submitCase, uploadCaseFile, useCmmsAccess } from '../../lib/cmms.js'
@@ -258,10 +258,18 @@ function FileTiles({ files, onAdd, onRemove, video, slots }) {
           </button>
         </div>
       ))}
-      {slots.map(({ kind, label }) => (
-        <button key={kind} type="button" onClick={() => inputs.current[kind]?.click()} className={`${tile} border-2 border-dashed border-brand/60 bg-brand-light/40 text-base font-semibold text-brand`}>
+      {slots.map(({ kind, label, id, capture }) => (
+        <button key={id || kind} type="button" onClick={() => inputs.current[id || kind]?.click()} className={`${tile} flex-col gap-1 border-2 border-dashed border-brand/60 bg-brand-light/40 px-1 text-center text-sm font-semibold leading-tight text-brand`}>
           {label}
-          <input ref={(el) => (inputs.current[kind] = el)} type="file" accept={video ? 'image/*,video/*' : 'image/*'} multiple={kind === 'photo'} className="hidden" onChange={pick(kind)} />
+          <input
+            ref={(el) => (inputs.current[id || kind] = el)}
+            type="file"
+            accept={capture ? 'image/*' : video ? 'image/*,video/*' : 'image/*'}
+            capture={capture ? 'environment' : undefined}
+            multiple={kind === 'photo' && !capture}
+            className="hidden"
+            onChange={pick(kind)}
+          />
         </button>
       ))}
     </div>
@@ -472,6 +480,7 @@ function RequestForm({ company, user, machines, allMachines, locations, loc, pic
   const [detail, setDetail] = useState('')
   const [stopped, setStopped] = useState(() => (qs.get('stopped') === '1' ? true : null))
   const [files, setFiles] = useState([])
+  const [voice, setVoice] = useState(null) // { file, url, kind: 'voice' }
   const { busy, error, setError, send } = useSend(company, user, onSent)
   const machine = allMachines.find((m) => m.id === machineId)
   const unit = smuUnit(machine)
@@ -506,10 +515,13 @@ function RequestForm({ company, user, machines, allMachines, locations, loc, pic
       if (last && Number(smu) < last.smu && !window.confirm(t('The reading is lower than the last one ({smu} {unit}). Send anyway?', { smu: n(last.smu), unit }))) return
       return send('service_request', { machine_id: machineId, smu, preferred_date: '' }, meter ? [meter] : [])
     }
-    if (!category && !detail.trim()) return setError(t('Say what the problem is.'))
+    if (!category) return setError(t('Choose what the problem is.'))
+    const others = category === 'Others'
+    if (others && !detail.trim() && !voice) return setError(t('Others: write the problem or record a voice message.'))
     if (stopped == null) return setError(t('Can the machine still work? Choose Yes or No.'))
     if (last && smu !== '' && Number(smu) < last.smu && !window.confirm(t('The reading is lower than the last one ({smu} {unit}). Send anyway?', { smu: n(last.smu), unit }))) return
-    send('repair_request', { machine_id: machineId, category, problem: detail.trim(), machine_stopped: stopped, smu }, [...(meter ? [meter] : []), ...files])
+    const problem = others ? detail.trim() || 'See voice message' : ''
+    send('repair_request', { machine_id: machineId, category, problem, machine_stopped: stopped, smu }, [...(meter ? [meter] : []), ...(others && voice ? [voice] : []), ...files])
   }
 
   const tab = (on) => `h-14 rounded-2xl text-lg font-bold ${on ? 'border-2 border-brand bg-brand text-white' : 'border border-slate-300 bg-white text-slate-800'}`
@@ -588,8 +600,13 @@ function RequestForm({ company, user, machines, allMachines, locations, loc, pic
         <>
           <Step n="3" title={t('What is the problem?')}>
             <Chips options={PROBLEMS} value={category} onChange={setCategory} />
-            <p className="mb-1 mt-3 text-sm text-slate-500">{t('Tell us more (optional)')}</p>
-            <input value={detail} onChange={(e) => setDetail(e.target.value)} maxLength={300} className={big} placeholder={t('e.g. Hydraulic leak at boom cylinder')} />
+            {category === 'Others' && (
+              <>
+                <p className="mb-1 mt-3 text-sm text-slate-500">{t('Tell us more — write it, or record a voice message')}</p>
+                <textarea value={detail} onChange={(e) => setDetail(e.target.value)} maxLength={300} rows={2} className={`${big.replace('h-14 ', '')} py-3`} placeholder={t('e.g. Hydraulic leak at boom cylinder')} />
+                <VoiceNote value={voice} onChange={setVoice} />
+              </>
+            )}
           </Step>
           <Step n="4" title={t('Can the machine still work?')}>
             <div className="grid grid-cols-2 gap-2">
@@ -600,10 +617,23 @@ function RequestForm({ company, user, machines, allMachines, locations, loc, pic
                 {t('No, stopped')}
               </button>
             </div>
-            <p className="mt-1.5 text-sm text-slate-500">{t('“Stopped” counts as a breakdown from today until the case is solved.')}</p>
           </Step>
-          <Step n="5" title={t('Photos or video')}>
-            <FileTiles files={files} video onAdd={(f) => setFiles((x) => [...x, f].slice(0, 6))} onRemove={(i) => setFiles((x) => x.filter((_, k) => k !== i))} slots={files.length < 6 ? [{ kind: 'photo', label: '+' }] : []} />
+          <Step n="5" title={t('Photos or video (optional)')}>
+            <FileTiles
+              files={files}
+              video
+              onAdd={(f) => setFiles((x) => [...x, f].slice(0, MAX_FILES))}
+              onRemove={(i) => setFiles((x) => x.filter((_, k) => k !== i))}
+              slots={
+                files.length < MAX_FILES
+                  ? [
+                      { kind: 'photo', id: 'camera', capture: true, label: <><IconCamera width={26} height={26} />{t('Take photo')}</> },
+                      { kind: 'photo', id: 'gallery', label: <><span className="text-2xl leading-none">+</span>{t('From gallery')}</> }
+                    ]
+                  : []
+              }
+            />
+            <p className="mt-1.5 text-sm text-slate-500">{t('Add one, several, or none — up to {n}.', { n: MAX_FILES })}</p>
           </Step>
         </>
       )}
@@ -615,6 +645,88 @@ function RequestForm({ company, user, machines, allMachines, locations, loc, pic
       )}
       {early && <p className="text-center text-sm text-slate-500">{t('Meter reading wrong? Retake the photo and fix the number.')}</p>}
     </FormShell>
+  )
+}
+
+const MAX_FILES = 10
+const MAX_VOICE_SECONDS = 120
+
+// A voice message, for workers who find writing hard: tap to record, tap to
+// stop, listen, delete. Kept as one file of kind 'voice'.
+function VoiceNote({ value, onChange }) {
+  const t = useT()
+  const [rec, setRec] = useState(null) // { recorder, stream, startedAt }
+  const [secs, setSecs] = useState(0)
+  const [err, setErr] = useState('')
+  const chunks = useRef([])
+  const supported = typeof window !== 'undefined' && 'MediaRecorder' in window && navigator.mediaDevices?.getUserMedia
+
+  useEffect(() => {
+    if (!rec) return
+    const id = setInterval(() => {
+      const s = Math.floor((Date.now() - rec.startedAt) / 1000)
+      setSecs(s)
+      if (s >= MAX_VOICE_SECONDS) rec.recorder.stop()
+    }, 250)
+    return () => clearInterval(id)
+  }, [rec])
+  // Leaving the form while recording: stop the microphone.
+  useEffect(() => () => rec?.stream.getTracks().forEach((tr) => tr.stop()), [rec])
+
+  async function start() {
+    setErr('')
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+      const type = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4'].find((x) => MediaRecorder.isTypeSupported?.(x))
+      const recorder = new MediaRecorder(stream, type ? { mimeType: type } : undefined)
+      chunks.current = []
+      recorder.ondataavailable = (e) => e.data.size && chunks.current.push(e.data)
+      recorder.onstop = () => {
+        stream.getTracks().forEach((tr) => tr.stop())
+        const mime = (recorder.mimeType || type || 'audio/webm').split(';')[0]
+        const blob = new Blob(chunks.current, { type: mime })
+        setRec(null)
+        if (!blob.size) return setErr(t('Nothing was recorded. Try again.'))
+        const file = new File([blob], `voice.${/webm/.test(mime) ? 'webm' : 'mp4'}`, { type: mime })
+        onChange({ file, kind: 'voice', url: URL.createObjectURL(file) })
+      }
+      recorder.start()
+      setSecs(0)
+      setRec({ recorder, stream, startedAt: Date.now() })
+    } catch {
+      setErr(t('The microphone could not be used. Allow the microphone for this app and try again.'))
+    }
+  }
+
+  function remove() {
+    if (value?.url) URL.revokeObjectURL(value.url)
+    onChange(null)
+  }
+
+  if (!supported) return null
+  const clock = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
+  return (
+    <div className="mt-2">
+      {value ? (
+        <div className="flex items-center gap-2 rounded-2xl bg-white p-2 ring-1 ring-slate-200">
+          <audio src={value.url} controls className="h-11 min-w-0 flex-1" />
+          <button type="button" onClick={remove} className="h-11 shrink-0 rounded-xl border border-slate-300 px-3 text-base font-semibold text-slate-700" aria-label={t('Delete voice message')}>
+            {t('Delete')}
+          </button>
+        </div>
+      ) : rec ? (
+        <button type="button" onClick={() => rec.recorder.stop()} className="flex h-14 w-full items-center justify-center gap-3 rounded-2xl bg-red-600 text-lg font-bold text-white">
+          <span className="h-3 w-3 animate-pulse rounded-full bg-white" />
+          {t('Recording {time} — tap to stop', { time: clock(secs) })}
+        </button>
+      ) : (
+        <button type="button" onClick={start} className="flex h-14 w-full items-center justify-center gap-2 rounded-2xl border-2 border-brand bg-white text-lg font-bold text-brand active:bg-brand-light">
+          <IconMic width={24} height={24} />
+          {t('Record voice message')}
+        </button>
+      )}
+      {err && <p className="mt-1.5 text-sm font-medium text-red-700">{err}</p>}
+    </div>
   )
 }
 

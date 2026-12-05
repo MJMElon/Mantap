@@ -1214,7 +1214,7 @@
 <script>
 // APP_BUILD is checked by the auto-refresh guard below.
 // Bump this string whenever code is deployed to force stale cached pages to reload.
-var APP_BUILD = '20261205-102';
+var APP_BUILD = '20261205-103';
 (function () {
     var _vr = window.location.search.indexOf('_vr') !== -1;
     // Legacy guard: very old cached pages have no APP_BUILD at all.
@@ -4848,7 +4848,18 @@ const SUPABASE_URL = 'https://pxzvayptwpvuvlenmdwp.supabase.co';
 // IMPORTANT: Only the anon/public JWT key is used in the browser.
 // The secret key (sb_secret_*) must NEVER be placed here — it is for server-side use only.
 const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_tKap42sXnzGzmVUoLAw4xQ__bkXq8l_';
-const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
+// Mantap: a preview (the Super Admin or an Intranet person opening the mobile view as
+// themselves) is signed in under the Mantap portal's key, not as a worker. Use that
+// sign-in, so Supabase returns the estate's items, blocks and records (it returns
+// nothing to a visitor who is not signed in).
+const _mtpAuthKey = (function () {
+    try {
+        var s = JSON.parse(localStorage.getItem('opp_auth_session') || 'null');
+        if (s && s.preview && localStorage.getItem('mantap-admin-auth')) return 'mantap-admin-auth';
+    } catch (e) {}
+    return null;
+})();
+const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, _mtpAuthKey ? { auth: { storageKey: _mtpAuthKey } } : {});
 
 /* Authentication is now handled by Supabase Auth (supabase.auth.signInWithPassword).
    Passwords are never stored in port_users — that table holds only profile data. */

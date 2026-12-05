@@ -1214,7 +1214,7 @@
 <script>
 // APP_BUILD is checked by the auto-refresh guard below.
 // Bump this string whenever code is deployed to force stale cached pages to reload.
-var APP_BUILD = '20261205-107';
+var APP_BUILD = '20261205-108';
 (function () {
     var _vr = window.location.search.indexOf('_vr') !== -1;
     // Legacy guard: very old cached pages have no APP_BUILD at all.
@@ -14798,9 +14798,9 @@ ${reportEl.innerHTML}
    CHEMICAL APPLICATION RECORD
    ================================================================= */
 
-// Mantap: Chemical Issuance Record columns are the blocks of the current Estate Info, in its
+// Mantap: Chemical Issuance / Field Planting Record columns are the blocks of the current Estate Info, in its
 // order, then any other block a record was saved against (e.g. one removed from Estate Info).
-function _mtpChemRecordBlocks(txns) {
+function _mtpRecordBlocks(txns) {
     var names = estateBlocks.map(_estateBlockLabel);
     var seen = new Set(names), extra = [];
     (txns || []).forEach(function(t) {
@@ -14868,7 +14868,7 @@ function renderChemRecord() {
     });
 
     // Dynamic block columns from Out transactions
-    const dynamicBlocks = _mtpChemRecordBlocks(allItemTxns); // Mantap: the blocks of Estate Info
+    const dynamicBlocks = _mtpRecordBlocks(allItemTxns); // Mantap: the blocks of Estate Info
 
     // Bring Forward = balance just before fromFilter (0 if no date filter)
     let bfQty = 0;
@@ -14998,7 +14998,7 @@ function exportChemRecord() {
         return Object.assign({}, t, { _bal: runBal });
     });
 
-    const dynamicBlocks = _mtpChemRecordBlocks(allItemTxns); // Mantap: the blocks of Estate Info
+    const dynamicBlocks = _mtpRecordBlocks(allItemTxns); // Mantap: the blocks of Estate Info
 
     let bfQty = 0;
     if (fromFilter) {
@@ -15157,10 +15157,7 @@ function renderPlantRecord() {
     });
 
     // Dynamic block columns from Out transactions
-    const blockSet = new Set();
-    allItemTxns.filter(t => t.type === 'Out' && t.location && t.location !== 'None/Storage')
-        .forEach(t => blockSet.add(t.location));
-    const dynamicBlocks = Array.from(blockSet).sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }));
+    const dynamicBlocks = _mtpRecordBlocks(allItemTxns); // Mantap: the blocks of Estate Info
 
     // Bring Forward = balance just before fromFilter (0 if no date filter)
     let bfQty = 0;
@@ -15287,10 +15284,7 @@ function exportPlantRecord() {
         return Object.assign({}, t, { _bal: runBal });
     });
 
-    const blockSet = new Set();
-    allItemTxns.filter(t => t.type === 'Out' && t.location && t.location !== 'None/Storage')
-        .forEach(t => blockSet.add(t.location));
-    const dynamicBlocks = Array.from(blockSet).sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }));
+    const dynamicBlocks = _mtpRecordBlocks(allItemTxns); // Mantap: the blocks of Estate Info
 
     let bfQty = 0;
     if (fromFilter) {

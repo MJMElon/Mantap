@@ -15,11 +15,13 @@ export function DailyUpdate({ worker, company, location, hasRain, hasMachinery }
   const [open, setOpen] = useState(false);
   const [view, setView] = useState<'list' | 'rain' | 'mach'>('list');
   const [pos, setPos] = useState<{ x: number; y: number } | null>(() => { try { return JSON.parse(localStorage.getItem('mantap_fab') || 'null'); } catch { return null; } });
-  const [vw, setVw] = useState({ w: window.innerWidth, h: window.innerHeight });
+  // The visible area (without the scroll bar), kept up to date when the window is resized
+  const visibleArea = () => ({ w: document.documentElement.clientWidth || window.innerWidth, h: document.documentElement.clientHeight || window.innerHeight });
+  const [vw, setVw] = useState(visibleArea);
   const drag = useRef<{ id: number; x0: number; y0: number; dx: number; dy: number; moved: boolean } | null>(null);
   const btn = useRef<HTMLButtonElement>(null);
   const [toast, setToast] = useState('');
-  useEffect(() => { const f = () => setVw({ w: window.innerWidth, h: window.innerHeight }); window.addEventListener('resize', f); return () => window.removeEventListener('resize', f); }, []);
+  useEffect(() => { const f = () => setVw(visibleArea()); window.addEventListener('resize', f); window.visualViewport?.addEventListener('resize', f); return () => { window.removeEventListener('resize', f); window.visualViewport?.removeEventListener('resize', f); }; }, []);
   useEffect(() => { if (!toast) return; const id = setTimeout(() => setToast(''), 2600); return () => clearTimeout(id); }, [toast]);
 
   const items = [...(hasRain ? ['rain' as const] : []), ...(hasMachinery ? ['mach' as const] : [])];
@@ -27,7 +29,10 @@ export function DailyUpdate({ worker, company, location, hasRain, hasMachinery }
 
   // ---- the button: tap opens / closes, drag moves (kept on this device)
   const SIZE = 62;
-  const at = pos ?? { x: vw.w - SIZE - 18, y: vw.h - SIZE - 22 };
+  // Always inside the visible area: a spot saved on a bigger window is pulled in when the
+  // window gets smaller (the saved spot is kept, so it goes back when the window grows again)
+  const fit = (v: number, max: number) => Math.max(4, Math.min(max, v));
+  const at = pos ? { x: fit(pos.x, vw.w - SIZE - 4), y: fit(pos.y, vw.h - SIZE - 4) } : { x: vw.w - SIZE - 18, y: vw.h - SIZE - 22 };
   function down(e: React.PointerEvent<HTMLButtonElement>) {
     const r = e.currentTarget.getBoundingClientRect();
     drag.current = { id: e.pointerId, x0: e.clientX, y0: e.clientY, dx: e.clientX - r.left, dy: e.clientY - r.top, moved: false };

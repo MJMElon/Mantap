@@ -1214,7 +1214,7 @@
 <script>
 // APP_BUILD is checked by the auto-refresh guard below.
 // Bump this string whenever code is deployed to force stale cached pages to reload.
-var APP_BUILD = '20261204-101';
+var APP_BUILD = '20261205-102';
 (function () {
     var _vr = window.location.search.indexOf('_vr') !== -1;
     // Legacy guard: very old cached pages have no APP_BUILD at all.
@@ -2019,7 +2019,7 @@ var APP_BUILD = '20261204-101';
                 <!-- Header -->
                 <div style="background:#fff;border-bottom:1px solid #E2E8F0;padding:12px 20px;display:flex;align-items:center;justify-content:center;position:sticky;top:0;z-index:10;">
                     <button onclick="navToSection('estate_hub')" style="position:absolute;left:16px;background:none;border:none;cursor:pointer;font-size:26px;color:#374151;line-height:1;padding:0 8px;-webkit-tap-highlight-color:transparent;">&#8249;</button>
-                    <h2 style="font-size:17px;font-weight:800;color:#0F172A;font-family:Inter,sans-serif;margin:0;text-align:center;">&#128230; Stok</h2>
+                    <h2 style="font-size:17px;font-weight:800;color:#0F172A;font-family:Inter,sans-serif;margin:0;text-align:center;" data-i18n="mobile_stok_header">&#128230; Stok</h2>
                 </div>
                 <!-- 2×2 category cards -->
                 <div style="padding:20px 16px;display:grid;grid-template-columns:1fr 1fr;gap:14px;">
@@ -2063,7 +2063,7 @@ var APP_BUILD = '20261204-101';
         <!-- ============ PAGE 3: STOCK TRANSACTION ============ -->
         <section id="transactions" class="page-section">
             <div id="txnMobileBack" style="background:#fff;border-bottom:1px solid #E2E8F0;padding:16px 20px;display:flex;align-items:center;justify-content:center;position:sticky;top:0;z-index:10;">
-                <h2 style="font-size:17px;font-weight:800;color:#0F172A;font-family:Inter,sans-serif;margin:0;text-align:center;">Rekod Stok</h2>
+                <h2 style="font-size:17px;font-weight:800;color:#0F172A;font-family:Inter,sans-serif;margin:0;text-align:center;" data-i18n="hub_record_stock">Rekod Stok</h2>
             </div>
             <div class="htab-bar">
                 <button class="htab-btn active" data-target="transactions" onclick="navigateToSection('transactions')" data-i18n="tab_record_stock">Record Stock</button>
@@ -9694,6 +9694,9 @@ const I18N = {
         mobile_lbl_transaksi:    'Transactions',
         mobile_lbl_rekod:        'Record',
         mobile_rf_header_short:  'Rainfall',
+        mobile_stok_header:      '📦 Stock',   // Mantap: Stock page title
+        hub_stok:                'Stock',
+        hub_hujan:               'Rainfall',
         hub_hujan_sub:           'Record & rainfall report',
         mobile_rf_header:        '🌧️ Rainfall',
         mobile_rf_card_rekod:    'Rainfall Record',
@@ -10227,6 +10230,9 @@ const I18N = {
         mobile_lbl_transaksi:    'Transaksi',
         mobile_lbl_rekod:        'Rekod',
         mobile_rf_header_short:  'Hujan',
+        mobile_stok_header:      '📦 Stok',    // Mantap: Stock page title
+        hub_stok:                'Stok',
+        hub_hujan:               'Hujan',
         hub_hujan_sub:           'Rekod & laporan hujan',
         mobile_rf_header:        '🌧️ Hujan',
         mobile_rf_card_rekod:    'Rekod Hujan',

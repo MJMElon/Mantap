@@ -170,11 +170,15 @@ function RainForm({ worker, company, location, onDone }: { worker: WorkerSession
 
 /** Machinery Status: Any machine breakdown? No → today is recorded as ok. Yes → pick the
  *  kind of machine, then the machine, then Update records the breakdown. */
-/** Under a machine's name: its model (brand + model) and its plate number, when they add something. */
+/** A machine as the estate knows it: its nickname from CMMS 2 (Machinery Profile), else its code / name. */
+const machineLabel = (m: CmmsMachine) => (m.nickname ?? '').trim() || m.name;
+/** Under it, small: the code (when a nickname is shown) and the plate number, when they add something. */
 function machineDetail(m: CmmsMachine): string {
-  const same = (a?: string | null) => !a || !a.trim() || a.trim().toUpperCase() === m.name.trim().toUpperCase();
-  const model = [m.brand, m.model].map((x) => (x ?? '').trim()).filter(Boolean).join(' ');
-  return [same(model) ? '' : model, same(m.reg_no) ? '' : (m.reg_no ?? '').trim()].filter(Boolean).join(' · ');
+  const label = machineLabel(m).trim().toUpperCase();
+  const code = m.name.trim().toUpperCase() !== label ? m.name.trim() : '';
+  const plate = (m.reg_no ?? '').trim();
+  const showPlate = plate && plate.toUpperCase() !== label && plate.toUpperCase() !== m.name.trim().toUpperCase();
+  return [code, showPlate ? plate : ''].filter(Boolean).join(' · ');
 }
 
 function MachineryStatus({ worker, company, location, onDone }: { worker: WorkerSession; company: { id: string; name: string } | null; location: string; onDone: (msg: string) => void }) {
@@ -203,7 +207,7 @@ function MachineryStatus({ worker, company, location, onDone }: { worker: Worker
     const { error } = await supabase.from('mantap_machinery_status').upsert(row, { onConflict: 'estate,day,machine_id' });
     setBusy(false);
     if (error) return setErr(/mantap_machinery_status/.test(error.message) ? t('status_sql_missing') : t('save_failed') + ': ' + error.message);
-    onDone(answer === 'no' ? t('no_breakdown_saved') : t('breakdown_saved') + ': ' + (machine?.name ?? ''));
+    onDone(answer === 'no' ? t('no_breakdown_saved') : t('breakdown_saved') + ': ' + (machine ? machineLabel(machine) : ''));
   }
   const base = import.meta.env.BASE_URL;
   return (
@@ -231,7 +235,7 @@ function MachineryStatus({ worker, company, location, onDone }: { worker: Worker
         <>
           <p className="fq small"><button type="button" className="linkish" aria-label={namesOf(type)} title={namesOf(type)} onClick={() => { setType(''); setMachine(null); }}>‹ <MachineIcon kind={type} size={24} /></button> · {t('breakdown_which_machine')}</p>
           <div className="fmachines">
-            {ofType.map((m) => <button key={m.id} type="button" className={`fmachine${machine?.id === m.id ? ' on' : ''}`} onClick={() => setMachine(m)}><b>{m.name}</b>{machineDetail(m) ? <small>{machineDetail(m)}</small> : null}</button>)}
+            {ofType.map((m) => <button key={m.id} type="button" className={`fmachine${machine?.id === m.id ? ' on' : ''}`} onClick={() => setMachine(m)}><b>{machineLabel(m)}</b>{machineDetail(m) ? <small>{machineDetail(m)}</small> : null}</button>)}
           </div>
         </>
       )}

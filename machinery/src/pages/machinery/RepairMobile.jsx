@@ -264,7 +264,7 @@ function FileTiles({ files, onAdd, onRemove, video, slots }) {
           <input
             ref={(el) => (inputs.current[id || kind] = el)}
             type="file"
-            accept={capture ? 'image/*' : video ? 'image/*,video/*' : 'image/*'}
+            accept={video ? 'image/*,video/*' : 'image/*'}
             capture={capture ? 'environment' : undefined}
             multiple={kind === 'photo' && !capture}
             className="hidden"
@@ -519,6 +519,7 @@ function RequestForm({ company, user, machines, allMachines, locations, loc, pic
     const others = category === 'Others'
     if (others && !detail.trim() && !voice) return setError(t('Others: write the problem or record a voice message.'))
     if (stopped == null) return setError(t('Can the machine still work? Choose Yes or No.'))
+    if (!files.length) return setError(t('Take at least 1 photo or video.'))
     if (last && smu !== '' && Number(smu) < last.smu && !window.confirm(t('The reading is lower than the last one ({smu} {unit}). Send anyway?', { smu: n(last.smu), unit }))) return
     const problem = others ? detail.trim() || 'See voice message' : ''
     send('repair_request', { machine_id: machineId, category, problem, machine_stopped: stopped, smu }, [...(meter ? [meter] : []), ...(others && voice ? [voice] : []), ...files])
@@ -618,7 +619,7 @@ function RequestForm({ company, user, machines, allMachines, locations, loc, pic
               </button>
             </div>
           </Step>
-          <Step n="5" title={t('Photos or video (optional)')}>
+          <Step n="5" title={t('Photos or video')}>
             <FileTiles
               files={files}
               video
@@ -627,13 +628,11 @@ function RequestForm({ company, user, machines, allMachines, locations, loc, pic
               slots={
                 files.length < MAX_FILES
                   ? [
-                      { kind: 'photo', id: 'camera', capture: true, label: <><IconCamera width={26} height={26} />{t('Take photo')}</> },
-                      { kind: 'photo', id: 'gallery', label: <><span className="text-2xl leading-none">+</span>{t('From gallery')}</> }
+                      { kind: 'photo', id: 'camera', capture: true, label: <><IconCamera width={26} height={26} />{files.length ? t('Add more') : t('Photo / video')}</> }
                     ]
                   : []
               }
             />
-            <p className="mt-1.5 text-sm text-slate-500">{t('Add one, several, or none — up to {n}.', { n: MAX_FILES })}</p>
           </Step>
         </>
       )}

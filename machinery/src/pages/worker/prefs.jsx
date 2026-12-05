@@ -209,9 +209,9 @@ const MS = {
   'The microphone could not be used. Allow the microphone for this app and try again.': 'Mikrofon tidak dapat digunakan. Benarkan mikrofon untuk aplikasi ini dan cuba lagi.',
   'Choose what the problem is.': 'Pilih apa masalahnya.',
   'Others: write the problem or record a voice message.': 'Lain-lain: tulis masalah atau rakam mesej suara.',
-  'Photos or video (optional)': 'Gambar atau video (pilihan)',
-  'From gallery': 'Dari galeri',
-  'Add one, several, or none — up to {n}.': 'Tambah satu, beberapa, atau tiada — sehingga {n}.',
+  'Take at least 1 photo or video.': 'Ambil sekurang-kurangnya 1 gambar atau video.',
+  'Photo / video': 'Gambar / video',
+  'Add more': 'Tambah lagi',
   voice: 'suara',
 
   // ---- diesel usage record

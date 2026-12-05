@@ -1214,7 +1214,7 @@
 <script>
 // APP_BUILD is checked by the auto-refresh guard below.
 // Bump this string whenever code is deployed to force stale cached pages to reload.
-var APP_BUILD = '20261205-106';
+var APP_BUILD = '20261205-107';
 (function () {
     var _vr = window.location.search.indexOf('_vr') !== -1;
     // Legacy guard: very old cached pages have no APP_BUILD at all.
@@ -5326,7 +5326,7 @@ async function loadFromSupabase() {
             supabaseClient.from('port_maint_claims').select('*').eq('estate', activeEstate),
             supabaseClient.from('port_chem_ingredients').select('*').eq('estate', activeEstate),
             supabaseClient.from('port_rainfall_txns').select('*').eq('estate', activeEstate),
-            loadCurrentEstateBlocks(supabaseClient, activeEstate, 'division,phase,block,palm_count,sort_order'), // Mantap: current Estate Info period only (Plantation Operation stock/lib.js)
+            loadCurrentEstateBlocks(supabaseClient, activeEstate, 'division,phase,block,palm_count,area_ha,sort_order'), // Mantap: current Estate Info period only (Plantation Operation stock/lib.js)
             supabaseClient.from('port_estate_blocks').select('project_id,division,phase,block,palm_count').eq('estate', activeEstate) // Mantap: palms for rounds planned on an older Estate Info
         ]);
 
@@ -14798,6 +14798,25 @@ ${reportEl.innerHTML}
    CHEMICAL APPLICATION RECORD
    ================================================================= */
 
+// Mantap: Chemical Issuance Record columns are the blocks of the current Estate Info, in its
+// order, then any other block a record was saved against (e.g. one removed from Estate Info).
+function _mtpChemRecordBlocks(txns) {
+    var names = estateBlocks.map(_estateBlockLabel);
+    var seen = new Set(names), extra = [];
+    (txns || []).forEach(function(t) {
+        if (t.type === 'Out' && t.location && t.location !== 'None/Storage' && !seen.has(t.location)) { seen.add(t.location); extra.push(t.location); }
+    });
+    extra.sort(function(a, b) { return a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }); });
+    return names.concat(extra);
+}
+// Mantap: a block's area (Ha) from the current Estate Info; the old block list as a fallback; null when unknown
+function _mtpBlockArea(name) {
+    var b = estateBlocks.find(function(r) { return _estateBlockLabel(r) === name; });
+    if (b && b.area_ha != null && b.area_ha !== '') return parseFloat(b.area_ha) || 0;
+    var l = locations.find(function(x) { return x.name === name; });
+    return l ? (parseFloat(l.area) || 0) : null;
+}
+
 function renderChemRecord() {
     const d = I18N[currentLang] || I18N['en'];
 
@@ -14849,10 +14868,7 @@ function renderChemRecord() {
     });
 
     // Dynamic block columns from Out transactions
-    const blockSet = new Set();
-    allItemTxns.filter(t => t.type === 'Out' && t.location && t.location !== 'None/Storage')
-        .forEach(t => blockSet.add(t.location));
-    const dynamicBlocks = Array.from(blockSet).sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }));
+    const dynamicBlocks = _mtpChemRecordBlocks(allItemTxns); // Mantap: the blocks of Estate Info
 
     // Bring Forward = balance just before fromFilter (0 if no date filter)
     let bfQty = 0;
@@ -14898,13 +14914,10 @@ function renderChemRecord() {
 
     // Detail pivot table
     const nCols = 2 + dynamicBlocks.length + 2;
-    const totalHa = dynamicBlocks.reduce((s, b) => {
-        const loc = locations.find(l => l.name === b);
-        return s + (loc ? (parseFloat(loc.area) || 0) : 0);
-    }, 0);
+    const totalHa = dynamicBlocks.reduce((s, b) => s + (_mtpBlockArea(b) || 0), 0); // Mantap: area from Estate Info
     const blockHdrs = dynamicBlocks.map(b => {
-        const loc  = locations.find(l => l.name === b);
-        const area = loc ? (parseFloat(loc.area) || 0).toFixed(2) : '—';
+        const ha   = _mtpBlockArea(b);
+        const area = ha != null ? ha.toFixed(2) : '—';
         return `<th style="padding:5px 8px;text-align:right;border:1px solid #dbeafe;min-width:80px;background:#dbeafe;">${b}<br/><span style="font-weight:400;font-size:11px;">${area} Ha</span></th>`;
     }).join('');
 
@@ -14985,10 +14998,7 @@ function exportChemRecord() {
         return Object.assign({}, t, { _bal: runBal });
     });
 
-    const blockSet = new Set();
-    allItemTxns.filter(t => t.type === 'Out' && t.location && t.location !== 'None/Storage')
-        .forEach(t => blockSet.add(t.location));
-    const dynamicBlocks = Array.from(blockSet).sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }));
+    const dynamicBlocks = _mtpChemRecordBlocks(allItemTxns); // Mantap: the blocks of Estate Info
 
     let bfQty = 0;
     if (fromFilter) {
@@ -15022,8 +15032,8 @@ function exportChemRecord() {
     wsRows.push([]);
 
     const blockAreaLabels = dynamicBlocks.map(b => {
-        const loc  = locations.find(l => l.name === b);
-        const area = loc ? (parseFloat(loc.area) || 0).toFixed(2) : '—';
+        const ha   = _mtpBlockArea(b); // Mantap: area from Estate Info
+        const area = ha != null ? ha.toFixed(2) : '—';
         return `${b}\n(${area} Ha)`;
     });
     wsRows.push([`Date`, `Quantity In (${unit})`, ...blockAreaLabels, `Total Quantity Out (${unit})`, `Balance (${unit})`]);

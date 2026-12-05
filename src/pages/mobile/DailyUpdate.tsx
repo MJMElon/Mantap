@@ -165,6 +165,13 @@ function RainForm({ worker, company, location, onDone }: { worker: WorkerSession
 
 /** Machinery Status: Any machine breakdown? No → today is recorded as ok. Yes → pick the
  *  kind of machine, then the machine, then Update records the breakdown. */
+/** Under a machine's name: its model (brand + model) and its plate number, when they add something. */
+function machineDetail(m: CmmsMachine): string {
+  const same = (a?: string | null) => !a || !a.trim() || a.trim().toUpperCase() === m.name.trim().toUpperCase();
+  const model = [m.brand, m.model].map((x) => (x ?? '').trim()).filter(Boolean).join(' ');
+  return [same(model) ? '' : model, same(m.reg_no) ? '' : (m.reg_no ?? '').trim()].filter(Boolean).join(' · ');
+}
+
 function MachineryStatus({ worker, company, location, onDone }: { worker: WorkerSession; company: { id: string; name: string } | null; location: string; onDone: (msg: string) => void }) {
   const { t } = useI18n();
   const [answer, setAnswer] = useState<'yes' | 'no' | null>(null);
@@ -219,7 +226,7 @@ function MachineryStatus({ worker, company, location, onDone }: { worker: Worker
         <>
           <p className="fq small"><button type="button" className="linkish" aria-label={namesOf(type)} title={namesOf(type)} onClick={() => { setType(''); setMachine(null); }}>‹ <MachineIcon kind={type} size={24} /></button> · {t('breakdown_which_machine')}</p>
           <div className="fmachines">
-            {ofType.map((m) => <button key={m.id} type="button" className={`fmachine${machine?.id === m.id ? ' on' : ''}`} onClick={() => setMachine(m)}><b>{m.name}</b>{m.reg_no && m.reg_no.trim().toUpperCase() !== m.name.trim().toUpperCase() ? <small>{m.reg_no}</small> : null}</button>)}
+            {ofType.map((m) => <button key={m.id} type="button" className={`fmachine${machine?.id === m.id ? ' on' : ''}`} onClick={() => setMachine(m)}><b>{m.name}</b>{machineDetail(m) ? <small>{machineDetail(m)}</small> : null}</button>)}
           </div>
         </>
       )}

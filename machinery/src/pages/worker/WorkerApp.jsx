@@ -448,7 +448,6 @@ export function WorkerService() {
                   )
                 })}
               </ul>
-              <p className="mt-2 text-sm text-amber-900">{t('Tap a request to see all updates and to record the work when it is done.')}</p>
             </div>
           )}
 

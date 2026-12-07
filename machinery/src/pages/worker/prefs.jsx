@@ -216,7 +216,6 @@ const MS = {
 
   // ---- pending requests, status, record done, urgent
   'Pending requests': 'Permohonan belum selesai',
-  'Tap a request to see all updates and to record the work when it is done.': 'Tekan permohonan untuk lihat semua makluman dan rekod kerja apabila siap.',
   'Your request': 'Permohonan anda',
   'Service request': 'Permohonan servis',
   Problem: 'Masalah',

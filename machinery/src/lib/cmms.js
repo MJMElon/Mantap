@@ -280,6 +280,24 @@ export async function listCaseUpdates(caseId) {
   return (data || []).filter((a) => !(a.kind === 'sent' && a.delivery === 'failed'))
 }
 
+/** The newest update the worker can see on each of these cases: Map caseId → action. */
+export async function listLatestUpdates(caseIds) {
+  if (!caseIds.length) return new Map()
+  const { data, error } = await supabase
+    .from('machinery_case_actions')
+    .select('id, case_id, kind, body, supplier_name, delivery, created_at')
+    .in('case_id', caseIds)
+    .in('kind', ['update', 'sent', 'closed', 'reopened'])
+    .order('created_at', { ascending: false })
+  if (error) throw friendly(error)
+  const out = new Map()
+  for (const a of data || []) {
+    if (a.kind === 'sent' && a.delivery === 'failed') continue
+    if (!out.has(a.case_id)) out.set(a.case_id, a)
+  }
+  return out
+}
+
 // ---- case workflow: pins, timeline, notes, send to supplier, close ------------
 
 export async function setCasePinned(id, pinned) {

@@ -6,7 +6,7 @@ import { CompanyProvider, useCompany } from '../../lib/CompanyContext.jsx'
 import { useAuth } from '../../auth/AuthContext.jsx'
 import { usePerms } from '../../lib/perms.js'
 import { caseNo, caseSummary, isRequest } from '../../lib/cases.js'
-import { listMachines, listMyCases, listMyPendingRequests } from '../../lib/cmms.js'
+import { listLatestUpdates, listMachines, listMyCases, listMyPendingRequests } from '../../lib/cmms.js'
 import { listLocations } from '../../lib/companies.js'
 import { SITE_LOCATION_EVENT, SITE_LOCATION_KEY, myStatus } from '../machinery/RepairMobile.jsx'
 import { WorkerPrefs, usePrefs, useT } from './prefs.jsx'
@@ -393,6 +393,15 @@ export function WorkerService() {
     load()
   }, [load])
   const machineById = useMemo(() => new Map(machines.map((m) => [m.id, m])), [machines])
+  const latest = useLatestUpdates(pending)
+  // A request and the service / repair recorded for it are one case: show the
+  // request once, with the record's details under it.
+  const { rows, doneFor } = useMemo(() => {
+    const ids = new Set(mine.map((c) => c.id))
+    const doneFor = new Map()
+    for (const c of mine) if (c.request_id && ids.has(c.request_id)) doneFor.set(c.request_id, c)
+    return { rows: mine.filter((c) => !(c.request_id && ids.has(c.request_id))), doneFor }
+  }, [mine])
 
   if (!w.ready) return <Loading />
   if (!current) return <Notice title={t('No company')} body={t('No company is set up for this app yet. Ask the office.')} />
@@ -418,7 +427,8 @@ export function WorkerService() {
                   const s = myStatus(c)
                   return (
                     <li key={c.id}>
-                      <button onClick={() => navigate(`/app/request/${c.id}`)} className="flex w-full items-center justify-between gap-3 rounded-xl bg-white p-3 text-left shadow-sm ring-1 ring-amber-200 active:bg-amber-100">
+                      <button onClick={() => navigate(`/app/request/${c.id}`)} className="block w-full rounded-xl bg-white p-3 text-left shadow-sm ring-1 ring-amber-200 active:bg-amber-100">
+                      <span className="flex items-center justify-between gap-3">
                         <span className="min-w-0">
                           <span className="block truncate text-base font-bold text-slate-900">
                             {c.urgent && <span className="mr-1.5 rounded bg-red-600 px-1.5 py-0.5 text-xs font-bold text-white">{t('Urgent')}</span>}
@@ -431,12 +441,14 @@ export function WorkerService() {
                         <Badge color={s.color} className="shrink-0 px-2.5 py-1 text-[13px] font-semibold">
                           {t(s.label)}
                         </Badge>
+                      </span>
+                      <LatestUpdate a={latest.get(c.id)} />
                       </button>
                     </li>
                   )
                 })}
               </ul>
-              <p className="mt-2 text-sm text-amber-900">{t('Tap a request to see updates from HQ and to record the work when it is done.')}</p>
+              <p className="mt-2 text-sm text-amber-900">{t('Tap a request to see all updates and to record the work when it is done.')}</p>
             </div>
           )}
 
@@ -450,8 +462,9 @@ export function WorkerService() {
               <p className="py-4 text-center text-sm text-slate-400">{t('Nothing sent yet.')}</p>
             ) : (
               <ul className="divide-y divide-slate-100">
-                {mine.map((c) => {
+                {rows.map((c) => {
                   const s = myStatus(c)
+                  const done = doneFor.get(c.id)
                   return (
                     <li key={c.id}>
                       <button
@@ -467,6 +480,11 @@ export function WorkerService() {
                           <span className="block truncate text-sm text-slate-500">
                             {caseSummary(c, machineById.get(c.machine_id)) || t('Request')} · {shortDay(c.opened_at)}
                           </span>
+                          {done && (
+                            <span className="block truncate text-sm font-medium text-green-700">
+                              {t('Done')}: {caseSummary(done, machineById.get(done.machine_id)) || t('Recorded')} · {shortDay(done.opened_at)}
+                            </span>
+                          )}
                         </span>
                         <Badge color={s.color} className="shrink-0 px-2.5 py-1 text-[13px] font-semibold">
                           {t(s.label)}
@@ -505,6 +523,39 @@ function Choice({ tone, Icon, title, sub, onClick, disabled }) {
         <span className="block text-sm text-slate-600">{sub}</span>
       </span>
     </button>
+  )
+}
+
+// The newest update from HQ on each pending request (Map caseId → action).
+function useLatestUpdates(pending) {
+  const [map, setMap] = useState(new Map())
+  const key = pending.map((c) => c.id).join(',')
+  useEffect(() => {
+    if (!key) return
+    let active = true
+    listLatestUpdates(key.split(','))
+      .then((m) => active && setMap(m))
+      .catch(() => {})
+    return () => {
+      active = false
+    }
+  }, [key])
+  return map
+}
+
+// The newest update on a pending request, shown right on the reminder card.
+function LatestUpdate({ a }) {
+  const t = useT()
+  const at = a && new Date(a.created_at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+  if (!a) return <span className="mt-2 block rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-500">{t('No update from HQ yet.')}</span>
+  const title = a.kind === 'update' ? t('Update from HQ') : a.kind === 'sent' ? t('Sent to workshop {name}', { name: a.supplier_name || '' }) : a.kind === 'closed' ? t('Done') : t('Reopened')
+  return (
+    <span className="mt-2 block rounded-lg bg-brand-light px-3 py-2">
+      <span className="block text-xs font-semibold text-slate-600">
+        {title} · {at}
+      </span>
+      {a.kind === 'update' && a.body && <span className="mt-0.5 block whitespace-pre-wrap text-base text-slate-900">{a.body}</span>}
+    </span>
   )
 }
 

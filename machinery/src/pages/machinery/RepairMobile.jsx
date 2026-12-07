@@ -117,7 +117,7 @@ export default function RepairMobile() {
           <span className="mx-auto flex h-20 w-20 items-center justify-center rounded-full bg-green-600 text-white">
             <IconCheck width={44} height={44} />
           </span>
-          <p className="mt-4 text-2xl font-bold text-green-900">{sent.status === 'solved' ? t('Recorded · Case {no}', { no: caseNo(sent) }) : t('Sent · Case {no}', { no: caseNo(sent) })}</p>
+          <p className="mt-4 text-2xl font-bold text-green-900">{sent.status === 'solved' ? t('Recorded · Case {no}', { no: caseNo(sent.case_no == null && request ? request : sent) }) : t('Sent · Case {no}', { no: caseNo(sent) })}</p>
           <p className="mt-1 text-lg text-green-900">{sent.machine_name}</p>
           <p className="mt-2 text-sm text-green-800">
             {sent.request_id

@@ -1214,7 +1214,7 @@
 <script>
 // APP_BUILD is checked by the auto-refresh guard below.
 // Bump this string whenever code is deployed to force stale cached pages to reload.
-var APP_BUILD = '20261207-116';
+var APP_BUILD = '20261207-117';
 (function () {
     var _vr = window.location.search.indexOf('_vr') !== -1;
     // Legacy guard: very old cached pages have no APP_BUILD at all.
@@ -6995,18 +6995,25 @@ function populateLocationDropdowns() {
    On Hand = sum(In) - sum(Out) + sum(Adj as signed value)
    For simplicity: In and Adj add to stock, Out subtracts.
    ----------------------------------------------------------------- */
+// Mantap: adding decimals (e.g. 1119.2 - 11.2 - 0.2 ...) leaves tiny leftovers such as
+// -0.0000000000002, which showed as "-0". Round stock sums to 6 decimals and drop -0.
+function _mtpQ(x) {
+    const r = Math.round((Number(x) || 0) * 1e6) / 1e6;
+    return r === 0 ? 0 : r;
+}
+
 function calcOnHand(itemId) {
-    return transactions
+    return _mtpQ(transactions
         .filter(t => String(t.itemId) === String(itemId))
         .reduce((total, t) => {
             if (t.type === 'In' || t.type === 'Adj') return total + t.qty;
             if (t.type === 'Out')                    return total - t.qty;
             return total;
-        }, 0);
+        }, 0));
 }
 
 function calcOnHandFiltered(itemId, from, to) {
-    return transactions
+    return _mtpQ(transactions
         .filter(t => {
             if (String(t.itemId) !== String(itemId)) return false;
             if (from && (t.date || '') < from) return false;
@@ -7017,7 +7024,7 @@ function calcOnHandFiltered(itemId, from, to) {
             if (t.type === 'In' || t.type === 'Adj') return total + t.qty;
             if (t.type === 'Out')                    return total - t.qty;
             return total;
-        }, 0);
+        }, 0));
 }
 
 function renderLiveStock() {
@@ -7101,14 +7108,14 @@ function getFilteredTransactions() {
 
 // Running balance for an item up to and including the given transaction
 function calcBalanceUpTo(itemId, refTxn) {
-    return transactions
+    return _mtpQ(transactions
         .filter(t => String(t.itemId) === String(itemId) &&
                     (t.date < refTxn.date || (t.date === refTxn.date && t.id <= refTxn.id)))
         .reduce((total, t) => {
             if (t.type === 'In' || t.type === 'Adj') return total + t.qty;
             if (t.type === 'Out')                    return total - t.qty;
             return total;
-        }, 0);
+        }, 0));
 }
 
 function renderSummary() {
@@ -11219,6 +11226,7 @@ function updateTxnItemBalance() {
             if (t.type === 'Out') return acc - qty;
             return acc;
         }, 0);
+    baseBalance = _mtpQ(baseBalance);
     var pkgUnit    = item.packageUnit;
     var qtyPerPkg  = parseFloat(item.qtyPerUnit) || 0;
     var dispQty, dispUnit;
@@ -14600,7 +14608,7 @@ function renderFertRecord() {
         if (t.type === 'In')  runBal += q;
         if (t.type === 'Out') runBal -= q;
         if (t.type === 'Adj') runBal += q;
-        return Object.assign({}, t, { _bal: runBal });
+        return Object.assign({}, t, { _bal: _mtpQ(runBal) });
     });
 
     // ── Bring Forward = balance just before this round's earliest tagged transaction ──
@@ -14806,7 +14814,7 @@ function _getFertRecordPivotData() {
             if (t.type === 'In')  runBal += q;
             if (t.type === 'Out') runBal -= q;
             if (t.type === 'Adj') runBal += q;
-            return Object.assign({}, t, { _bal: runBal });
+            return Object.assign({}, t, { _bal: _mtpQ(runBal) });
         });
 
     // ── Bring Forward = balance just before this round's earliest tagged transaction ──
@@ -15045,7 +15053,7 @@ function renderChemRecord() {
         if (t.type === 'In')  runBal += q;
         if (t.type === 'Out') runBal -= q;
         if (t.type === 'Adj') runBal += q;
-        return Object.assign({}, t, { _bal: runBal });
+        return Object.assign({}, t, { _bal: _mtpQ(runBal) });
     });
 
     // Dynamic block columns from Out transactions
@@ -15176,7 +15184,7 @@ function exportChemRecord() {
         if (t.type === 'In')  runBal += q;
         if (t.type === 'Out') runBal -= q;
         if (t.type === 'Adj') runBal += q;
-        return Object.assign({}, t, { _bal: runBal });
+        return Object.assign({}, t, { _bal: _mtpQ(runBal) });
     });
 
     const dynamicBlocks = _mtpRecordBlocks(allItemTxns); // Mantap: the blocks of Estate Info
@@ -15334,7 +15342,7 @@ function renderPlantRecord() {
         if (t.type === 'In')  runBal += q;
         if (t.type === 'Out') runBal -= q;
         if (t.type === 'Adj') runBal += q;
-        return Object.assign({}, t, { _bal: runBal });
+        return Object.assign({}, t, { _bal: _mtpQ(runBal) });
     });
 
     // Dynamic block columns from Out transactions
@@ -15462,7 +15470,7 @@ function exportPlantRecord() {
         if (t.type === 'In')  runBal += q;
         if (t.type === 'Out') runBal -= q;
         if (t.type === 'Adj') runBal += q;
-        return Object.assign({}, t, { _bal: runBal });
+        return Object.assign({}, t, { _bal: _mtpQ(runBal) });
     });
 
     const dynamicBlocks = _mtpRecordBlocks(allItemTxns); // Mantap: the blocks of Estate Info
@@ -16599,6 +16607,7 @@ function renderEstateBakiStok() {
                 if (t.type === 'Out')                    return sum - (parseFloat(t.qty) || 0);
                 return sum;
             }, 0);
+        bal = _mtpQ(bal); // Mantap: no "-0" from decimal leftovers
         var factor  = parseFloat(item.qtyPerUnit) || 0;
         var pkgUnit = item.packageUnit || '';
         var displayBal, displayUnit;

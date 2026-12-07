@@ -3,7 +3,7 @@ import { useErrorText, useI18n } from '../../lib/i18n';
 import { STOCK_SECTIONS, stockAccess } from '../../lib/modules';
 import type { Access, Worker } from '../../lib/types';
 import { createWorker, updateWorker } from '../../lib/workers';
-import { toUserId } from './WorkersPage';
+import { toUserId } from './format';
 
 interface Props {
   worker: Worker | null; // null = new worker

@@ -9,7 +9,7 @@ import {
 } from '../../lib/workers';
 import { PortalUserDialog } from './PortalUserDialog';
 import { WorkerDialog } from './WorkerDialog';
-import { toUserId } from './WorkersPage';
+import { toUserId } from './format';
 
 /** User Setting: every account and its role.
  *   Admin  — MJM Intranet users; they arrive from the Intranet without a password

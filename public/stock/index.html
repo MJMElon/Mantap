@@ -1214,7 +1214,7 @@
 <script>
 // APP_BUILD is checked by the auto-refresh guard below.
 // Bump this string whenever code is deployed to force stale cached pages to reload.
-var APP_BUILD = '20261205-115';
+var APP_BUILD = '20261207-116';
 (function () {
     var _vr = window.location.search.indexOf('_vr') !== -1;
     // Legacy guard: very old cached pages have no APP_BUILD at all.
@@ -11214,7 +11214,10 @@ function updateTxnItemBalance() {
     var baseBalance = txns.filter(function(t) { return String(t.itemId) === String(itemId); })
         .reduce(function(acc, t) {
             var qty = parseFloat(t.qty) || 0;
-            return acc + (t.type === 'In' ? qty : -qty);
+            // Mantap: In and Adj (opening balance / adjustment) add stock, Out takes it away — as in Balance Stock
+            if (t.type === 'In' || t.type === 'Adj') return acc + qty;
+            if (t.type === 'Out') return acc - qty;
+            return acc;
         }, 0);
     var pkgUnit    = item.packageUnit;
     var qtyPerPkg  = parseFloat(item.qtyPerUnit) || 0;

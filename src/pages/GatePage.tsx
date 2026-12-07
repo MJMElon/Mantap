@@ -1,12 +1,9 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { getWorker, isAdminSignedIn, signInFromIntranet, takeIntranetToken } from '../lib/auth';
+import { getWorker, signInFromIntranet, takeIntranetToken } from '../lib/auth';
 import { useErrorText, useI18n } from '../lib/i18n';
 
-const isPhone = () => window.matchMedia('(max-width: 767px)').matches;
-
-/** Entry point. From MJM Intranet (?gw_token=…) → web portal (or mobile home on a phone);
- *  otherwise the existing session decides, else the web sign-in page. */
+/** Entry point. From MJM Intranet (?gw_token=…) or not, phone or computer: the mobile app. */
 export function GatePage() {
   const { t } = useI18n();
   const errorText = useErrorText();
@@ -18,17 +15,16 @@ export function GatePage() {
     (async () => {
       if (token) {
         try {
-          const p = await signInFromIntranet(token);
-          const toMobile = p.mobile && (!p.web || isPhone());
-          navigate(toMobile ? '/m/home' : '/portal', { replace: true });
+          await signInFromIntranet(token);
+          // Always the mobile app, phone or computer: #/m opens the home page for the
+          // worker account, or for an Intranet person as themselves.
+          navigate('/m', { replace: true });
         } catch (e) {
           setError(errorText(e));
         }
         return;
       }
-      if (await isAdminSignedIn()) navigate('/portal', { replace: true });
-      else if (getWorker() && isPhone()) navigate('/m/home', { replace: true });
-      else navigate('/login', { replace: true });
+      navigate(getWorker() ? '/m/home' : '/m', { replace: true });
     })();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -36,7 +32,7 @@ export function GatePage() {
     <div className="login-page">
       <main className="login-card">
         {error ? <p className="err">{error}</p> : <p className="muted">{t('signing_in_intranet')}</p>}
-        {error && <a className="btn" href="./#/login">{t('back')}</a>}
+        {error && <a className="btn" href="./#/m">{t('back')}</a>}
       </main>
     </div>
   );

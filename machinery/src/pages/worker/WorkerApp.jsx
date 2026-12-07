@@ -405,7 +405,7 @@ export function WorkerService() {
         <>
           <p className="pt-1 text-base font-semibold text-slate-700">{t('What do you want to record?')}</p>
           <Choice tone="blue" Icon={IconWarning} title={t('Request service & repair')} sub={t('Service when due · repair when the machine has a problem')} onClick={() => navigate('/app/repair/request')} />
-          <Choice tone="amber" Icon={IconWrench} title={t('In house service & repair')} sub={t('Done by our own people')} onClick={() => navigate('/app/repair/fixed')} />
+          <Choice tone="amber" Icon={IconWrench} title={t('In house service & repair')} sub={t('Done by our own people')} onClick={() => navigate('/app/repair/inhouse')} />
 
           <div className="rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-200">
             <p className="mb-1 text-sm font-semibold text-slate-600">{t('Your requests')}</p>

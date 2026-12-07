@@ -4,7 +4,7 @@ import { Spinner } from '../../components/ui.jsx'
 import { IconBack, IconCamera, IconCheck, IconMic, IconWarning } from '../../components/icons.jsx'
 import { PROBLEMS, caseNo, caseType, serviceCheck, smuUnit } from '../../lib/cases.js'
 import { readMeterPhoto } from '../../lib/ocr.js'
-import { lastSmu, listMachines, removeCaseFile, submitCase, uploadCaseFile, useCmmsAccess } from '../../lib/cmms.js'
+import { getMyCase, lastSmu, listMachines, removeCaseFile, submitCase, uploadCaseFile, useCmmsAccess } from '../../lib/cmms.js'
 import { listLocations } from '../../lib/companies.js'
 import { useCompany } from '../../lib/CompanyContext.jsx'
 import { useAuth } from '../../auth/AuthContext.jsx'
@@ -42,7 +42,9 @@ export default function RepairMobile() {
   const navigate = useNavigate()
   const [qs0] = useSearchParams()
   const fromBreakdown = Boolean(qs0.get('machine'))
-  const home = () => navigate('/app/service') // the module's own start screen
+  const requestId = kind === 'inhouse' ? qs0.get('request') : null // recording the work done for this request
+  const [request, setRequest] = useState(null)
+  const home = () => navigate(requestId ? `/app/request/${requestId}` : '/app/service') // where Back goes
   const [machines, setMachines] = useState([])
   const [locations, setLocations] = useState([])
   const [loading, setLoading] = useState(true)
@@ -59,8 +61,9 @@ export default function RepairMobile() {
   const load = useCallback(async () => {
     if (!company || !user) return setLoading(false)
     try {
-      const [m, l] = await Promise.all([listMachines(company.id), listLocations(company.id).catch(() => [])])
-      setMachines(m.filter((x) => x.is_active !== false))
+      const [m, l, req] = await Promise.all([listMachines(company.id), listLocations(company.id).catch(() => []), requestId ? getMyCase(requestId) : null])
+      setRequest(req)
+      setMachines(m.filter((x) => x.is_active !== false || x.id === req?.machine_id))
       setLocations(l)
       setLoc((v) => (v && !l.some((x) => x.id === v) ? '' : v))
       setError('')
@@ -69,7 +72,7 @@ export default function RepairMobile() {
     } finally {
       setLoading(false)
     }
-  }, [company, user])
+  }, [company, user, requestId]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     load()
@@ -104,6 +107,9 @@ export default function RepairMobile() {
       />
     )
 
+  if (requestId && (!request || request.status !== 'pending'))
+    return <Notice title={t('Request closed')} body={t('This request is already done or closed. Nothing more to record.')} />
+
   if (sent)
     return (
       <div className="mx-auto max-w-md space-y-5 text-center">
@@ -111,13 +117,17 @@ export default function RepairMobile() {
           <span className="mx-auto flex h-20 w-20 items-center justify-center rounded-full bg-green-600 text-white">
             <IconCheck width={44} height={44} />
           </span>
-          <p className="mt-4 text-2xl font-bold text-green-900">{t('Sent · Case {no}', { no: caseNo(sent) })}</p>
+          <p className="mt-4 text-2xl font-bold text-green-900">{sent.status === 'solved' ? t('Recorded · Case {no}', { no: caseNo(sent) }) : t('Sent · Case {no}', { no: caseNo(sent) })}</p>
           <p className="mt-1 text-lg text-green-900">{sent.machine_name}</p>
           <p className="mt-2 text-sm text-green-800">
-            {t('The office has it now. You can still add photos by WhatsApp with “{no}” in the caption.', { no: caseNo(sent) })}
+            {sent.request_id
+              ? t('The request is closed. The office sees the work done.')
+              : sent.status === 'solved'
+                ? t('Saved as done. The office sees it under Solved.')
+                : t('The office has it now. You can still add photos by WhatsApp with “{no}” in the caption.', { no: caseNo(sent) })}
           </p>
         </div>
-        <button onClick={home} className="min-h-16 w-full rounded-2xl bg-brand px-4 py-3 text-lg font-bold leading-tight text-white active:bg-brand-dark">
+        <button onClick={() => navigate('/app/service')} className="min-h-16 w-full rounded-2xl bg-brand px-4 py-3 text-lg font-bold leading-tight text-white active:bg-brand-dark">
           {t('Back to Machine Service & Maintenance')}
         </button>
       </div>
@@ -138,7 +148,7 @@ export default function RepairMobile() {
     <>
       {error && <p className="mx-auto mb-4 max-w-md rounded-2xl bg-red-100 p-4 text-base font-medium text-red-800">{error}</p>}
       {kind === 'inhouse' || kind === 'fixed' ? (
-        <RequestForm key="inhouse" {...formProps} inHouse start="" />
+        <RequestForm key="inhouse" {...formProps} inHouse request={request} start={request ? (request.case_type === 'service_request' ? 'service' : 'repair') : ''} />
       ) : (
         <RequestForm key="request" {...formProps} start={kind === 'request' ? '' : kind} />
       )}
@@ -348,11 +358,12 @@ const SendButton = ({ busy, disabled, children, sending }) => (
 
 // ---- Request service & repair ------------------------------------------------------
 
-function RequestForm({ company, user, machines, allMachines, locations, loc, pickLocation, onBack, onSent, start, inHouse }) {
+function RequestForm({ company, user, machines, allMachines, locations, loc, pickLocation, onBack, onSent, start, inHouse, request }) {
   const t = useT()
   // From "Machinery breakdown" (Mantap daily update): the machine is already chosen, on Repair, marked as stopped.
   const [qs] = useSearchParams()
-  const [machineId, setMachineId] = useState(() => (inHouse ? '' : qs.get('machine') || ''))
+  const [machineId, setMachineId] = useState(() => (request ? request.machine_id || '' : inHouse ? '' : qs.get('machine') || ''))
+  const [urgent, setUrgent] = useState(false) // request · repair: the worker's Urgent button
   const [smu, setSmu] = useState('')
   const [meter, setMeter] = useState(null)
   const [reading, setReading] = useState(false)
@@ -401,9 +412,10 @@ function RequestForm({ company, user, machines, allMachines, locations, loc, pic
       if (others && !detail.trim() && !voice) return setError(t('Others: write the problem or record a voice message.'))
       if (!files.length) return setError(t('Take at least 1 photo.'))
       if (!lowOk()) return
-      if (mode === 'service') return send('service_done', { machine_id: machineId, smu }, [meter, ...files])
+      const link = request ? { request_id: request.id } : {}
+      if (mode === 'service') return send('service_done', { machine_id: machineId, smu, ...link }, [meter, ...files])
       const problem = others ? detail.trim() || 'See voice message' : ''
-      return send('repair_done', { machine_id: machineId, smu, category: sections.join(', '), problem }, [meter, ...(others && voice ? [voice] : []), ...files])
+      return send('repair_done', { machine_id: machineId, smu, category: sections.join(', '), problem, ...link }, [meter, ...(others && voice ? [voice] : []), ...files])
     }
     if (mode === 'service') {
       if (smu === '') return setError(t('Enter the meter reading.'))
@@ -418,7 +430,7 @@ function RequestForm({ company, user, machines, allMachines, locations, loc, pic
     if (!files.length) return setError(t('Take at least 1 photo or video.'))
     if (last && smu !== '' && Number(smu) < last.smu && !window.confirm(t('The reading is lower than the last one ({smu} {unit}). Send anyway?', { smu: n(last.smu), unit }))) return
     const problem = others ? detail.trim() || 'See voice message' : ''
-    send('repair_request', { machine_id: machineId, category: sections.join(', '), problem, machine_stopped: stopped, smu }, [...(meter ? [meter] : []), ...(others && voice ? [voice] : []), ...files])
+    send('repair_request', { machine_id: machineId, category: sections.join(', '), problem, machine_stopped: stopped, smu, urgent }, [...(meter ? [meter] : []), ...(others && voice ? [voice] : []), ...files])
   }
 
   // Repair: tick boxes — the problem (request) or the Maintenance Section (in house); Others opens "tell us more".
@@ -447,13 +459,23 @@ function RequestForm({ company, user, machines, allMachines, locations, loc, pic
 
   const tab = (on) => `h-14 rounded-2xl text-lg font-bold ${on ? 'border-2 border-brand bg-brand text-white' : 'border border-slate-300 bg-white text-slate-800'}`
   return (
-    <FormShell kicker={t('Machine Service & Maintenance')} title={inHouse ? t('In house service & repair') : t('Request service & repair')} onBack={onBack} error={error} onSubmit={submit}>
+    <FormShell
+      kicker={request ? t('Request {no}', { no: caseNo(request) }) : t('Machine Service & Maintenance')}
+      title={request ? (mode === 'service' ? t('Record service done') : t('Record repair done')) : inHouse ? t('In house service & repair') : t('Request service & repair')}
+      onBack={onBack}
+      error={error}
+      onSubmit={submit}
+    >
       <dl className="grid grid-cols-[auto_1fr] items-center gap-x-4 rounded-2xl bg-white px-4 py-3 text-base shadow-sm ring-1 ring-slate-200">
         <dt className="text-slate-500">{t('Date')}</dt>
         <dd className="font-semibold text-slate-900">{day(today())}</dd>
       </dl>
       <Step n="1" title={t('Machine')}>
-        <MachinePick machines={machines} locations={locations} loc={loc} pickLocation={pickLocation} value={machineId} onChange={setMachineId} />
+        {request ? (
+          <p className="rounded-2xl bg-white px-4 py-3 text-lg font-bold text-slate-900 ring-1 ring-slate-200">{machine?.name || request.machine_name}</p>
+        ) : (
+          <MachinePick machines={machines} locations={locations} loc={loc} pickLocation={pickLocation} value={machineId} onChange={setMachineId} />
+        )}
       </Step>
       <Step n="2" title={t('Hour meter (SMU)')}>
         <SmuInput
@@ -469,7 +491,7 @@ function RequestForm({ company, user, machines, allMachines, locations, loc, pic
         />
         {readNote && <p className={`mt-1.5 text-sm font-medium ${readNote.ok ? 'text-green-700' : 'text-amber-700'}`}>{readNote.text}</p>}
       </Step>
-      <div className="grid grid-cols-2 gap-2">
+      <div className={`grid grid-cols-2 gap-2 ${request ? 'hidden' : ''}`}>
         <button type="button" aria-pressed={mode === 'service'} onClick={() => setMode('service')} className={tab(mode === 'service')}>
           {t('Service')}
         </button>
@@ -550,6 +572,16 @@ function RequestForm({ company, user, machines, allMachines, locations, loc, pic
                 {t('No, stopped')}
               </button>
             </div>
+            <button
+              type="button"
+              aria-pressed={urgent}
+              onClick={() => setUrgent((v) => !v)}
+              className={`mt-3 flex h-14 w-full items-center justify-center gap-2 rounded-2xl text-lg font-bold ${urgent ? 'bg-red-600 text-white' : 'border-2 border-red-300 bg-white text-red-700'}`}
+            >
+              <IconWarning width={22} height={22} />
+              {urgent ? t('Urgent ✓') : t('Urgent')}
+            </button>
+            {urgent && <p className="mt-1.5 text-sm font-medium text-red-700">{t('The office sees this request at the top, as urgent.')}</p>}
           </Step>
           <Step n="5" title={t('Photos or video')}>
             <FileTiles

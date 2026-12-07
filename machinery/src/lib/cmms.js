@@ -244,6 +244,42 @@ export async function listMyCases(companyId, userId, limit = 20) {
   return data || []
 }
 
+/** One case the worker can see (their own request), or null. */
+export async function getMyCase(id) {
+  const { data, error } = await supabase.from('machinery_cases').select('*').eq('id', id).maybeSingle()
+  if (error) throw friendly(error)
+  return data
+}
+
+/** A worker's requests still to be done (pending), newest first. */
+export async function listMyPendingRequests(companyId, userId) {
+  const { data, error } = await supabase
+    .from('machinery_cases')
+    .select('*')
+    .eq('wa_from', `app:${companyId}`)
+    .eq('created_by', userId)
+    .eq('status', 'pending')
+    .in('case_type', ['repair_request', 'service_request'])
+    .order('opened_at', { ascending: false })
+  if (error) throw friendly(error)
+  return data || []
+}
+
+/**
+ * What the worker sees on a request's timeline: updates from HQ, the job sent
+ * to the workshop, closed / reopened. (Internal office notes are left out.)
+ */
+export async function listCaseUpdates(caseId) {
+  const { data, error } = await supabase
+    .from('machinery_case_actions')
+    .select('id, kind, body, supplier_name, delivery, created_at')
+    .eq('case_id', caseId)
+    .in('kind', ['update', 'sent', 'closed', 'reopened'])
+    .order('created_at')
+  if (error) throw friendly(error)
+  return (data || []).filter((a) => !(a.kind === 'sent' && a.delivery === 'failed'))
+}
+
 // ---- case workflow: pins, timeline, notes, send to supplier, close ------------
 
 export async function setCasePinned(id, pinned) {

@@ -11,6 +11,7 @@ import { Card, Spinner } from './components/ui.jsx'
 // that sign-in is seen here too.
 const FuelRecordMobile = lazyPage(() => import('./pages/diesel/FuelRecordMobile.jsx'))
 const RepairMobile = lazyPage(() => import('./pages/machinery/RepairMobile.jsx'))
+const RequestStatus = lazyPage(() => import('./pages/machinery/RequestStatus.jsx'))
 const WorkerFuel = lazyPage(() => import('./pages/worker/WorkerApp.jsx').then((m) => ({ default: m.WorkerFuel })))
 const WorkerHome = lazyPage(() => import('./pages/worker/WorkerApp.jsx').then((m) => ({ default: m.WorkerHome })))
 const WorkerService = lazyPage(() => import('./pages/worker/WorkerApp.jsx').then((m) => ({ default: m.WorkerService })))
@@ -33,6 +34,7 @@ export default function App() {
               <Route path="service" element={<WorkerService />} />
               <Route path="breakdown" element={<WorkerBreakdown />} />
               <Route path="repair/:kind" element={<RepairMobile />} />
+              <Route path="request/:id" element={<RequestStatus />} />
               <Route path="*" element={<Navigate to="/app" replace />} />
             </Route>
           </Route>

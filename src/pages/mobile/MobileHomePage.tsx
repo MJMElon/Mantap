@@ -71,7 +71,10 @@ export function MobileHomePage() {
   const company = worker.preview && worker.company_id
     ? (companies.find((c) => c.id === worker.company_id) ?? { id: worker.company_id, name: worker.company_name || '' })
     : tabCo;
-  const locations = worker.preview ? (company && me?.locations ? me.locations[company.id] ?? [] : []) : worker.estates;
+  // A company with no locations in the Intranet works under the company name (as in Stock /
+  // Rainfall); the session's estates also cover the portal not being answered yet.
+  const portalLocs = company && me?.locations ? (me.locations[company.id] ?? []).filter(Boolean) : [];
+  const locations = worker.preview && portalLocs.length ? portalLocs : worker.estates;
   const location = worker.estate && locations.includes(worker.estate) ? worker.estate : locations[0] || '';
 
   function pickCompany(id: string) {

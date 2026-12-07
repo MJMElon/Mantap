@@ -207,6 +207,7 @@ const MS = {
   'Nothing was recorded. Try again.': 'Tiada apa yang dirakam. Cuba lagi.',
   'The microphone could not be used. Allow the microphone for this app and try again.': 'Mikrofon tidak dapat digunakan. Benarkan mikrofon untuk aplikasi ini dan cuba lagi.',
   'Choose what the problem is.': 'Pilih apa masalahnya.',
+  'Tick what the problem is.': 'Tandakan apa masalahnya.',
   'Others: write the problem or record a voice message.': 'Lain-lain: tulis masalah atau rakam mesej suara.',
   'Take at least 1 photo or video.': 'Ambil sekurang-kurangnya 1 gambar atau video.',
   'Photo / video': 'Gambar / video',

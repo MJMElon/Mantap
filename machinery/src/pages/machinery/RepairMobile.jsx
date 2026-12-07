@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Spinner } from '../../components/ui.jsx'
 import { IconBack, IconCamera, IconCheck, IconMic, IconWarning } from '../../components/icons.jsx'
-import { caseNo, caseType, serviceCheck, smuUnit } from '../../lib/cases.js'
+import { PROBLEMS, caseNo, caseType, serviceCheck, smuUnit } from '../../lib/cases.js'
 import { readMeterPhoto } from '../../lib/ocr.js'
 import { lastSmu, listMachines, removeCaseFile, submitCase, uploadCaseFile, useCmmsAccess } from '../../lib/cmms.js'
 import { listLocations } from '../../lib/companies.js'
@@ -360,7 +360,7 @@ function RequestForm({ company, user, machines, allMachines, locations, loc, pic
   const [mode, setMode] = useState(() => (!inHouse && qs.get('machine') ? 'repair' : start)) // 'service' | 'repair' | ''
   const [detail, setDetail] = useState('')
   const [stopped, setStopped] = useState(() => (!inHouse && qs.get('stopped') === '1' ? true : null))
-  const [sections, setSections] = useState([]) // Repair: Maintenance Section ticks
+  const [sections, setSections] = useState([]) // Repair ticks: the problem (request) or the Maintenance Section (in house)
   const [files, setFiles] = useState([])
   const [voice, setVoice] = useState(null) // { file, url, kind: 'voice' }
   const { busy, error, setError, send } = useSend(company, user, onSent)
@@ -411,7 +411,7 @@ function RequestForm({ company, user, machines, allMachines, locations, loc, pic
       if (last && Number(smu) < last.smu && !window.confirm(t('The reading is lower than the last one ({smu} {unit}). Send anyway?', { smu: n(last.smu), unit }))) return
       return send('service_request', { machine_id: machineId, smu, preferred_date: '' }, meter ? [meter] : [])
     }
-    if (!sections.length) return setError(t('Tick at least 1 part of the Maintenance Section.'))
+    if (!sections.length) return setError(t('Tick what the problem is.'))
     const others = sections.includes('Others')
     if (others && !detail.trim() && !voice) return setError(t('Others: write the problem or record a voice message.'))
     if (stopped == null) return setError(t('Can the machine still work? Choose Yes or No.'))
@@ -421,11 +421,11 @@ function RequestForm({ company, user, machines, allMachines, locations, loc, pic
     send('repair_request', { machine_id: machineId, category: sections.join(', '), problem, machine_stopped: stopped, smu }, [...(meter ? [meter] : []), ...(others && voice ? [voice] : []), ...files])
   }
 
-  // The Maintenance Section ticks (both forms' Repair); Others opens "tell us more".
+  // Repair: tick boxes — the problem (request) or the Maintenance Section (in house); Others opens "tell us more".
   const sectionPick = (
     <>
       <div className="grid grid-cols-1 gap-2 min-[380px]:grid-cols-2">
-      {MAINTENANCE_SECTIONS.map((o) => {
+      {(inHouse ? MAINTENANCE_SECTIONS : PROBLEMS).map((o) => {
         const on = sections.includes(o)
         return (
           <label key={o} className={`flex min-h-12 cursor-pointer items-center gap-3 rounded-xl px-3 py-2 text-base font-semibold ${on ? 'border-2 border-brand bg-brand-light text-brand-dark' : 'border border-slate-300 bg-white text-slate-800'}`}>

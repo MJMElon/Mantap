@@ -1214,7 +1214,7 @@
 <script>
 // APP_BUILD is checked by the auto-refresh guard below.
 // Bump this string whenever code is deployed to force stale cached pages to reload.
-var APP_BUILD = '20261207-120';
+var APP_BUILD = '20261207-121';
 (function () {
     var _vr = window.location.search.indexOf('_vr') !== -1;
     // Legacy guard: very old cached pages have no APP_BUILD at all.
@@ -2143,7 +2143,7 @@ var APP_BUILD = '20261207-120';
                             <span id="txnQtyUnitHint" class="text-gray-400 font-normal text-xs ml-1"></span>
                         </label>
                         <div class="flex gap-2 items-center">
-                            <input id="txnQty" min="0" step="0.001" value="1" type="number"
+                            <input id="txnQty" min="0" step="0.001" value="" placeholder="0" type="number"
                                 class="border border-green-300 rounded p-2 focus:outline-none focus:ring-2 focus:ring-green-600"
                                 style="width:120px;font-size:16px;font-weight:600;color:#0F172A;font-family:Inter,sans-serif;"
                                 oninput="updateTxnQtyConversion()" />
@@ -6267,6 +6267,9 @@ function saveTransaction() {
     /* ============ EXISTING SINGLE-ROW PATH FOR IN / ADJ ============ */
     const location  = document.getElementById('txnLocation').value;
     const rawQty    = parseFloat(document.getElementById('txnQty').value) || 0;
+    // Mantap: the quantity starts blank, so ask for it instead of saving 0
+    if (txnType === 'In' && !(rawQty > 0)) { alert(_d.alert_qty_required || 'Please enter a Quantity greater than 0.'); return; }
+    if (txnType !== 'In' && !rawQty) { alert(_d.alert_qty_required_adj || 'Please enter the Quantity.'); return; }
     const qtyUnitSel= document.getElementById('txnQtyUnit').value;
     const baseQty   = convertToBase(rawQty, qtyUnitSel, item);
     const enteredUnit = qtyUnitSel === 'package' ? (item.packageUnit || item.unit) : (item.baseUnit || item.unit);
@@ -9972,6 +9975,8 @@ const I18N = {
         alert_select_item:        'Please select a valid item.',
         alert_add_row:            'Please add at least one Application Breakdown row.',
         alert_row_qty:            'Each row must have a Quantity greater than 0.',
+        alert_qty_required:       'Please enter a Quantity greater than 0.',
+        alert_qty_required_adj:   'Please enter the Quantity.',
         alert_row_block:          'Each row must have a target Block selected (not Storage) for fertilizer Out.',
         alert_txn_saved:          'Transaction recorded successfully.',
         alert_txn_updated:        'Transaction updated successfully.',
@@ -10511,6 +10516,8 @@ const I18N = {
         alert_select_item:        'Sila pilih item yang sah.',
         alert_add_row:            'Sila tambah sekurang-kurangnya satu baris Pecahan Penggunaan.',
         alert_row_qty:            'Setiap baris mesti mempunyai Kuantiti lebih daripada 0.',
+        alert_qty_required:       'Sila masukkan Kuantiti lebih daripada 0.',
+        alert_qty_required_adj:   'Sila masukkan Kuantiti.',
         alert_row_block:          'Setiap baris mesti mempunyai Blok yang dipilih (bukan Stor) untuk baja Keluar.',
         alert_txn_saved:          'Transaksi berjaya direkodkan.',
         alert_txn_updated:        'Transaksi berjaya dikemaskini.',
@@ -11130,7 +11137,7 @@ function resetTxnFormForNewEntry() {
         document.getElementById('txnDate').valueAsDate = new Date();
     }
     var qtyInp = document.getElementById('txnQty');
-    if (qtyInp) qtyInp.value = 1;
+    if (qtyInp) qtyInp.value = ''; // Mantap: starts blank (was 1)
     document.getElementById('txnRowsBody').innerHTML = '';
     clearTxnPicture();
     resetTxnTypeBtns();

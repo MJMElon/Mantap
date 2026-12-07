@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Spinner } from '../../components/ui.jsx'
 import { IconBack, IconCamera, IconCheck, IconMic, IconWarning } from '../../components/icons.jsx'
-import { PROBLEMS, caseNo, caseType, serviceCheck, smuUnit } from '../../lib/cases.js'
+import { caseNo, caseType, serviceCheck, smuUnit } from '../../lib/cases.js'
 import { readMeterPhoto } from '../../lib/ocr.js'
 import { lastSmu, listMachines, removeCaseFile, submitCase, uploadCaseFile, useCmmsAccess } from '../../lib/cmms.js'
 import { listLocations } from '../../lib/companies.js'
@@ -224,27 +224,6 @@ function MachinePick({ machines, locations, loc, pickLocation, value, onChange }
   )
 }
 
-function Chips({ options, value, onChange, square }) {
-  const t = useT()
-  return (
-    <div className={square ? 'grid grid-cols-3 gap-2' : 'flex flex-wrap gap-2'}>
-      {options.map((o) => (
-        <button
-          key={o}
-          type="button"
-          aria-pressed={value === o}
-          onClick={() => onChange(value === o ? '' : o)}
-          className={`h-12 px-4 text-base font-semibold ${square ? 'rounded-xl' : 'rounded-full'} ${
-            value === o ? 'border-2 border-brand bg-brand text-white' : 'border border-slate-300 bg-white text-slate-800'
-          }`}
-        >
-          {t(o)}
-        </button>
-      ))}
-    </div>
-  )
-}
-
 // Photo / video tiles. `files` = [{ file, url, kind }]; nothing is uploaded until Send.
 function FileTiles({ files, onAdd, onRemove, video, slots }) {
   const t = useT()
@@ -379,10 +358,9 @@ function RequestForm({ company, user, machines, allMachines, locations, loc, pic
   const [reading, setReading] = useState(false)
   const [readNote, setReadNote] = useState(null) // { ok, text } after a meter photo
   const [mode, setMode] = useState(() => (!inHouse && qs.get('machine') ? 'repair' : start)) // 'service' | 'repair' | ''
-  const [category, setCategory] = useState('')
   const [detail, setDetail] = useState('')
   const [stopped, setStopped] = useState(() => (!inHouse && qs.get('stopped') === '1' ? true : null))
-  const [sections, setSections] = useState([]) // in house repair: Maintenance Section ticks
+  const [sections, setSections] = useState([]) // Repair: Maintenance Section ticks
   const [files, setFiles] = useState([])
   const [voice, setVoice] = useState(null) // { file, url, kind: 'voice' }
   const { busy, error, setError, send } = useSend(company, user, onSent)
@@ -433,15 +411,39 @@ function RequestForm({ company, user, machines, allMachines, locations, loc, pic
       if (last && Number(smu) < last.smu && !window.confirm(t('The reading is lower than the last one ({smu} {unit}). Send anyway?', { smu: n(last.smu), unit }))) return
       return send('service_request', { machine_id: machineId, smu, preferred_date: '' }, meter ? [meter] : [])
     }
-    if (!category) return setError(t('Choose what the problem is.'))
-    const others = category === 'Others'
+    if (!sections.length) return setError(t('Tick at least 1 part of the Maintenance Section.'))
+    const others = sections.includes('Others')
     if (others && !detail.trim() && !voice) return setError(t('Others: write the problem or record a voice message.'))
     if (stopped == null) return setError(t('Can the machine still work? Choose Yes or No.'))
     if (!files.length) return setError(t('Take at least 1 photo or video.'))
     if (last && smu !== '' && Number(smu) < last.smu && !window.confirm(t('The reading is lower than the last one ({smu} {unit}). Send anyway?', { smu: n(last.smu), unit }))) return
     const problem = others ? detail.trim() || 'See voice message' : ''
-    send('repair_request', { machine_id: machineId, category, problem, machine_stopped: stopped, smu }, [...(meter ? [meter] : []), ...(others && voice ? [voice] : []), ...files])
+    send('repair_request', { machine_id: machineId, category: sections.join(', '), problem, machine_stopped: stopped, smu }, [...(meter ? [meter] : []), ...(others && voice ? [voice] : []), ...files])
   }
+
+  // The Maintenance Section ticks (both forms' Repair); Others opens "tell us more".
+  const sectionPick = (
+    <>
+      <div className="grid grid-cols-1 gap-2 min-[380px]:grid-cols-2">
+      {MAINTENANCE_SECTIONS.map((o) => {
+        const on = sections.includes(o)
+        return (
+          <label key={o} className={`flex min-h-12 cursor-pointer items-center gap-3 rounded-xl px-3 py-2 text-base font-semibold ${on ? 'border-2 border-brand bg-brand-light text-brand-dark' : 'border border-slate-300 bg-white text-slate-800'}`}>
+            <input type="checkbox" checked={on} onChange={() => setSections((x) => (on ? x.filter((y) => y !== o) : [...x, o]))} className="h-5 w-5 shrink-0 accent-brand" />
+            {t(o)}
+          </label>
+        )
+      })}
+    </div>
+    {sections.includes('Others') && (
+      <>
+        <p className="mb-1 mt-3 text-sm text-slate-500">{t('Tell us more — write it, or record a voice message')}</p>
+        <textarea value={detail} onChange={(e) => setDetail(e.target.value)} maxLength={300} rows={2} className={`${big.replace('h-14 ', '')} py-3`} placeholder={t('e.g. Hydraulic leak at boom cylinder')} />
+        <VoiceNote value={voice} onChange={setVoice} />
+      </>
+    )}
+    </>
+  )
 
   const tab = (on) => `h-14 rounded-2xl text-lg font-bold ${on ? 'border-2 border-brand bg-brand text-white' : 'border border-slate-300 bg-white text-slate-800'}`
   return (
@@ -519,24 +521,7 @@ function RequestForm({ company, user, machines, allMachines, locations, loc, pic
 
       {inHouse && mode === 'repair' && (
         <Step n="3" title={t('Maintenance Section')}>
-          <div className="grid grid-cols-1 gap-2 min-[380px]:grid-cols-2">
-            {MAINTENANCE_SECTIONS.map((o) => {
-              const on = sections.includes(o)
-              return (
-                <label key={o} className={`flex min-h-12 cursor-pointer items-center gap-3 rounded-xl px-3 py-2 text-base font-semibold ${on ? 'border-2 border-brand bg-brand-light text-brand-dark' : 'border border-slate-300 bg-white text-slate-800'}`}>
-                  <input type="checkbox" checked={on} onChange={() => setSections((x) => (on ? x.filter((y) => y !== o) : [...x, o]))} className="h-5 w-5 shrink-0 accent-brand" />
-                  {t(o)}
-                </label>
-              )
-            })}
-          </div>
-          {sections.includes('Others') && (
-            <>
-              <p className="mb-1 mt-3 text-sm text-slate-500">{t('Tell us more — write it, or record a voice message')}</p>
-              <textarea value={detail} onChange={(e) => setDetail(e.target.value)} maxLength={300} rows={2} className={`${big.replace('h-14 ', '')} py-3`} placeholder={t('e.g. Hydraulic leak at boom cylinder')} />
-              <VoiceNote value={voice} onChange={setVoice} />
-            </>
-          )}
+          {sectionPick}
         </Step>
       )}
 
@@ -554,14 +539,7 @@ function RequestForm({ company, user, machines, allMachines, locations, loc, pic
       {!inHouse && mode === 'repair' && (
         <>
           <Step n="3" title={t('What is the problem?')}>
-            <Chips options={PROBLEMS} value={category} onChange={setCategory} />
-            {category === 'Others' && (
-              <>
-                <p className="mb-1 mt-3 text-sm text-slate-500">{t('Tell us more — write it, or record a voice message')}</p>
-                <textarea value={detail} onChange={(e) => setDetail(e.target.value)} maxLength={300} rows={2} className={`${big.replace('h-14 ', '')} py-3`} placeholder={t('e.g. Hydraulic leak at boom cylinder')} />
-                <VoiceNote value={voice} onChange={setVoice} />
-              </>
-            )}
+            {sectionPick}
           </Step>
           <Step n="4" title={t('Can the machine still work?')}>
             <div className="grid grid-cols-2 gap-2">

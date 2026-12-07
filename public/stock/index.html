@@ -1214,7 +1214,7 @@
 <script>
 // APP_BUILD is checked by the auto-refresh guard below.
 // Bump this string whenever code is deployed to force stale cached pages to reload.
-var APP_BUILD = '20261207-117';
+var APP_BUILD = '20261207-118';
 (function () {
     var _vr = window.location.search.indexOf('_vr') !== -1;
     // Legacy guard: very old cached pages have no APP_BUILD at all.
@@ -16551,6 +16551,42 @@ function showEstateCategoryTab(tab) {
     if (tab === 'transaksi') renderEstateTransaksi();
 }
 
+// Mantap: fetch the latest manuring / maintenance rounds when a stock In/Out form opens, so a
+// program just added in Plantation Operation can be picked without reloading the page.
+// Only the round lists are refreshed (a half-filled form is kept); skipped while round
+// changes from this device are still waiting to be sent.
+var _mtpRoundsReq = 0;
+async function _mtpRefreshRounds() {
+    if (!activeEstate || typeof supabaseClient === 'undefined' || !supabaseClient) return;
+    const est = activeEstate;
+    if (_loadSyncQueue().some(q => q.estate === est && (q.key === STORAGE_KEYS.manuringRounds || q.key === STORAGE_KEYS.fieldMaintRounds))) return;
+    const req = ++_mtpRoundsReq;
+    let mr, fm;
+    try {
+        [mr, fm] = await Promise.all([
+            supabaseClient.from('port_manuring_rounds').select('*').eq('estate', est),
+            supabaseClient.from('port_fieldmaint_rounds').select('*').eq('estate', est)
+        ]);
+    } catch (e) { return; }
+    if (req !== _mtpRoundsReq || est !== activeEstate) return; // a newer refresh or another estate meanwhile
+    const keys = getEstateKeys(est);
+    if (mr && !mr.error && Array.isArray(mr.data)) {
+        manuringRounds = mr.data;
+        lastKnownIds.port_manuring_rounds = new Set(manuringRounds.map(r => r.id));
+        cacheSet(keys.manuringRounds, JSON.stringify(manuringRounds));
+    }
+    if (fm && !fm.error && Array.isArray(fm.data)) {
+        fieldMaintRounds = fm.data;
+        lastKnownIds.port_fieldmaint_rounds = new Set(fieldMaintRounds.map(r => r.id));
+        cacheSet(keys.fieldMaintRounds, JSON.stringify(fieldMaintRounds));
+    }
+    // Re-fill the round pickers of the open form, keeping what was already chosen
+    const mSel = document.getElementById('txnManuringRound');
+    const keep = mSel ? mSel.value : '';
+    if (document.getElementById('txnItem') && document.getElementById('txnItem').value) updateManuringVisibility();
+    if (mSel && keep && [...mSel.options].some(o => o.value === keep)) { mSel.value = keep; refreshTxnRowLocations(); }
+}
+
 function openEstateCatWithType(type) {
     var _dOE = I18N[currentLang] || I18N['en'];
     var catLabels = { 'Fertilizer': _dOE.cat_fertilizer || 'Baja', 'Chemical': _dOE.cat_chemical || 'Racun', 'Oil Palm Seedling': _dOE.hub_anak_sawit || 'Anak Sawit' };
@@ -16584,6 +16620,7 @@ function openEstateCatWithType(type) {
     var typeRow = document.getElementById('txnTypeRow');
     if (catRow)  catRow.style.display  = 'none';
     if (typeRow) typeRow.style.display = 'none';
+    _mtpRefreshRounds(); // Mantap: latest rounds from Plantation Operation
 }
 
 function renderEstateBakiStok() {
@@ -18589,6 +18626,7 @@ function navigateToSection(target) {
     document.querySelectorAll('.page-section').forEach(s => s.classList.remove('active'));
     const sec = document.getElementById(target);
     if (sec) sec.classList.add('active');
+    if (target === 'transactions') _mtpRefreshRounds(); // Mantap: latest rounds from Plantation Operation
     sessionStorage.setItem('opp_active_section', target);
     if (typeof updateMobileBottomNav === 'function') updateMobileBottomNav(target);
     // Restore tools section chrome that mobile Peralatan flow may have hidden

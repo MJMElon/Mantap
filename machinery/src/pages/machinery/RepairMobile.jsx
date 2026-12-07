@@ -416,13 +416,16 @@ function RequestForm({ company, user, machines, allMachines, locations, loc, pic
     if (!mode) return setError(t('Choose Service or Repair.'))
     const lowOk = () => !last || smu === '' || Number(smu) >= last.smu || window.confirm(t('The reading is lower than the last one ({smu} {unit}). Send anyway?', { smu: n(last.smu), unit }))
     if (inHouse) {
+      if (!meter) return setError(t('Take a photo of the hour meter.'))
       if (smu === '') return setError(t('Enter the meter reading.'))
+      const others = mode === 'repair' && sections.includes('Others')
       if (mode === 'repair' && !sections.length) return setError(t('Tick at least 1 part of the Maintenance Section.'))
+      if (others && !detail.trim() && !voice) return setError(t('Others: write the problem or record a voice message.'))
       if (!files.length) return setError(t('Take at least 1 photo.'))
       if (!lowOk()) return
-      const all = [...(meter ? [meter] : []), ...files]
-      if (mode === 'service') return send('service_done', { machine_id: machineId, smu }, all)
-      return send('repair_done', { machine_id: machineId, smu, category: sections.join(', ') }, all)
+      if (mode === 'service') return send('service_done', { machine_id: machineId, smu }, [meter, ...files])
+      const problem = others ? detail.trim() || 'See voice message' : ''
+      return send('repair_done', { machine_id: machineId, smu, category: sections.join(', '), problem }, [meter, ...(others && voice ? [voice] : []), ...files])
     }
     if (mode === 'service') {
       if (smu === '') return setError(t('Enter the meter reading.'))
@@ -460,7 +463,7 @@ function RequestForm({ company, user, machines, allMachines, locations, loc, pic
           photo={meter}
           onPhoto={takeMeter}
           unit={unit}
-          hint={reading ? t('Reading the meter from the photo…') : readNote ? null : last ? t('Last reading: {smu} {unit} on {date}', { smu: n(last.smu), unit, date: shortDay(last.date) }) : t('Take a photo of the meter — the number is read for you.')}
+          hint={reading ? t('Reading the meter from the photo…') : readNote ? null : last ? t('Last reading: {smu} {unit} on {date}', { smu: n(last.smu), unit, date: shortDay(last.date) }) : null}
         />
         {readNote && <p className={`mt-1.5 text-sm font-medium ${readNote.ok ? 'text-green-700' : 'text-amber-700'}`}>{readNote.text}</p>}
       </Step>
@@ -478,7 +481,7 @@ function RequestForm({ company, user, machines, allMachines, locations, loc, pic
           {!machine && <p className="rounded-2xl bg-slate-100 p-4 text-sm text-slate-600">{t('Choose the machine to see its service window.')}</p>}
           {machine && !check && (
             <p className="rounded-2xl bg-amber-50 p-4 text-sm text-amber-900">
-              {t('No service schedule is set for this machine yet, so it cannot be checked here. You can still send; the office will check it.')}
+              {inHouse ? t('No service schedule is set for this machine yet.') : t('No service schedule is set for this machine yet, so it cannot be checked here. You can still send; the office will check it.')}
             </p>
           )}
           {check && (
@@ -499,14 +502,14 @@ function RequestForm({ company, user, machines, allMachines, locations, loc, pic
                 <p className="flex items-start gap-2 rounded-xl bg-orange-100 p-3 text-base font-semibold text-orange-800">
                   <IconWarning width={20} height={20} className="mt-0.5 shrink-0" />
                   {inHouse
-                    ? t('Early by {n} {unit}. You can still submit it.', { n: n(Math.abs(check.gap)), unit })
+                    ? t('Early by {n} {unit}.', { n: n(Math.abs(check.gap)), unit })
                     : t('Too early. {more} {unit} more — you can request from {from} {unit}.', { more: n(check.from - Number(smu)), from: n(check.from), unit })}
                 </p>
               )}
               {check.state === 'late' && (
                 <p className="flex items-start gap-2 rounded-xl bg-red-100 p-3 text-base font-semibold text-red-800">
                   <IconWarning width={20} height={20} className="mt-0.5 shrink-0" />
-                  {inHouse ? t('Late by {n} {unit}. You can still submit it.', { n: n(check.gap), unit }) : t('Late by {n} {unit}. Send the request now.', { n: n(check.gap), unit })}
+                  {inHouse ? t('Late by {n} {unit}.', { n: n(check.gap), unit }) : t('Late by {n} {unit}. Send the request now.', { n: n(check.gap), unit })}
                 </p>
               )}
             </div>
@@ -527,6 +530,13 @@ function RequestForm({ company, user, machines, allMachines, locations, loc, pic
               )
             })}
           </div>
+          {sections.includes('Others') && (
+            <>
+              <p className="mb-1 mt-3 text-sm text-slate-500">{t('Tell us more — write it, or record a voice message')}</p>
+              <textarea value={detail} onChange={(e) => setDetail(e.target.value)} maxLength={300} rows={2} className={`${big.replace('h-14 ', '')} py-3`} placeholder={t('e.g. Hydraulic leak at boom cylinder')} />
+              <VoiceNote value={voice} onChange={setVoice} />
+            </>
+          )}
         </Step>
       )}
 
@@ -538,7 +548,6 @@ function RequestForm({ company, user, machines, allMachines, locations, loc, pic
             onRemove={(i) => setFiles((x) => x.filter((_, k) => k !== i))}
             slots={files.length < maxFiles ? [{ kind: 'photo', id: 'camera', capture: true, label: <><IconCamera width={26} height={26} />{files.length ? t('Add more') : t('Take photo')}</> }] : []}
           />
-          <p className="mt-1.5 text-sm text-slate-500">{t('Up to {n} photos.', { n: maxFiles })}</p>
         </Step>
       )}
 

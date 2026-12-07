@@ -179,7 +179,7 @@ function MachineryStatus({ worker, company, location, onDone }: { worker: Worker
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   useEffect(() => {
-    if (answer !== 'yes' || machines !== undefined || !company) return;
+    if (answer !== 'yes' || machines !== undefined || (!company && worker.preview)) return;
     cmmsMachinesFor(company, location).then(setMachines).catch(() => setMachines([]));
   }, [answer, machines, company, location]);
   const typeOf = (m: CmmsMachine) => (m.machine_type || '').trim() || 'Other';

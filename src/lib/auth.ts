@@ -1,4 +1,4 @@
-import { SUPER_ADMIN_EMAIL, WORKER_SESSION_KEY } from './config';
+import { SUPABASE_ANON_KEY, SUPABASE_URL, SUPER_ADMIN_EMAIL, WORKER_SESSION_KEY } from './config';
 import { adminSupabase, callFunction, supabase } from './supabase';
 import type { WorkerSession } from './types';
 import { signOutWorkerMachinery } from './cmms';
@@ -102,13 +102,35 @@ export function takeIntranetToken(): string | null {
   return token;
 }
 
+// ── One sign-in per app ───────────────────────────────────────────────
+// A sign-in must never be kept by two apps (or two clients) at once: each renews it in the
+// background, the second renewal reuses a code the first already used, and Supabase then
+// ends the sign-in for both — Mantap carried on signed out and saves were refused.
+// So a sign-in handed over from elsewhere is used once, to get Mantap its own one.
+async function ownSessionFor(accessToken: string): Promise<{ access_token: string; refresh_token: string } | null> {
+  try {
+    const res = await fetch(`${SUPABASE_URL}/functions/v1/mantap-worker-admin`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${accessToken}` },
+      body: JSON.stringify({ action: 'own_session' }),
+    });
+    if (!res.ok) return null;
+    const j = await res.json();
+    return j?.session?.access_token && j.session.refresh_token ? j.session : null;
+  } catch { return null; }
+}
+
 /** Redeems the Intranet token. Web access → admin session; mobile access → worker session. */
 export async function signInFromIntranet(token: string): Promise<SsoResult['portal']> {
   const r = await callFunction<SsoResult>(supabase, 'mantap-sso', { token });
   if (r.portal.web) await adminSupabase.auth.setSession(r.session);
   if (r.portal.mobile && r.worker) {
-    await supabase.auth.setSession(r.session);
-    setWorker(r.worker, getWorker());
+    // With web access too, the admin client already keeps r.session: the worker side gets its own
+    const own = r.portal.web ? await ownSessionFor(r.session.access_token) : r.session;
+    if (own) {
+      await supabase.auth.setSession(own);
+      setWorker(r.worker, getWorker());
+    }
   }
   return r.portal;
 }
@@ -143,7 +165,11 @@ export async function takePortSession(): Promise<boolean> {
   params.delete('pt'); params.delete('pr');
   const rest = params.toString();
   window.history.replaceState(null, '', window.location.pathname + window.location.search + hash.slice(0, q) + (rest ? '?' + rest : ''));
-  const { error } = await adminSupabase.auth.setSession({ access_token: pt, refresh_token: pr });
+  // PORT keeps renewing its own sign-in, so Mantap must not keep (and renew) the same one:
+  // use PORT's access only to get Mantap a separate sign-in for the same person.
+  const own = await ownSessionFor(pt);
+  if (!own) return false;
+  const { error } = await adminSupabase.auth.setSession(own);
   return !error;
 }
 
@@ -178,5 +204,6 @@ export async function isAdminSignedIn(): Promise<boolean> {
 }
 
 export async function signOutAdmin() {
-  await adminSupabase.auth.signOut().catch(() => {});
+  // Only this browser: the same person stays signed in to PORT and on their other devices
+  await adminSupabase.auth.signOut({ scope: 'local' }).catch(() => {});
 }

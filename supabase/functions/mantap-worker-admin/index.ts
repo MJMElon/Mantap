@@ -2,8 +2,9 @@
 // user with web access in Mantap's User Access list (mantap_portal_users).
 // Workers: list, create, update, set_details, reset_password, set_status, delete.
 // User Access: whoami, portal_list, portal_save, portal_remove.
+// Sign-in: own_session (a separate sign-in for the caller, see below).
 import {
-  ApiError, callerEmail, lockPin, unlockPin, getPortalUser, handler, roleOf, serviceClient, sha256Hex, STOCK_ITEMS,
+  ApiError, callerEmail, issueSession, lockPin, unlockPin, getPortalUser, handler, roleOf, serviceClient, sha256Hex, STOCK_ITEMS,
   SUPER_ADMIN_EMAIL, toAuthEmail, USERS_TABLE, WORKER_ROLE, type UserRow,
 } from '../_shared/common.ts';
 
@@ -221,7 +222,7 @@ Deno.serve(handler(async (req, body) => {
   const me: { email: string; name: string; isSuper: boolean; viewOnly?: boolean } = await authorize(req, companyId);
   const db = serviceClient();
   // View only (Worker list = View in PORT → User Access): reading is allowed, changing is not
-  if (me.viewOnly && !['whoami', 'list', 'portal_list'].includes(String(body.action))) throw new ApiError('err_forbidden', 403);
+  if (me.viewOnly && !['whoami', 'list', 'portal_list', 'own_session'].includes(String(body.action))) throw new ApiError('err_forbidden', 403);
   // The company's locations: its old estate names, plus its MJM Intranet Locations
   // as PORT sends them (body.locations), plus the company name itself
   const intranetLocs = Array.isArray(body.locations) ? body.locations.map((x: unknown) => String(x ?? '').trim()).filter((x: string) => x && x.length <= 100).slice(0, 200) : [];
@@ -240,6 +241,13 @@ Deno.serve(handler(async (req, body) => {
   switch (body.action) {
     case 'whoami':
       return { ...me, ...(await myCompanies(me.email, me.isSuper)) };
+
+    case 'own_session':
+      // A new, separate sign-in for the caller. Two apps (e.g. Plantation Operation and
+      // Mantap) must never keep the same sign-in: each renews it in the background, the
+      // second renewal reuses a code the first already used, and Supabase then ends the
+      // sign-in for both. So Mantap swaps a handed-over sign-in for its own one here.
+      return { session: await issueSession(me.email, {}) };
 
     case 'portal_list': {
       const [{ data, error }, linked] = await Promise.all([

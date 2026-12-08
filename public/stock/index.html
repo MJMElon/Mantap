@@ -1214,7 +1214,7 @@
 <script>
 // APP_BUILD is checked by the auto-refresh guard below.
 // Bump this string whenever code is deployed to force stale cached pages to reload.
-var APP_BUILD = '20261208-123';
+var APP_BUILD = '20261208-124';
 (function () {
     var _vr = window.location.search.indexOf('_vr') !== -1;
     // Legacy guard: very old cached pages have no APP_BUILD at all.
@@ -7209,7 +7209,9 @@ function renderSummary() {
 async function deleteSummaryTransaction(id) {
     const txn = transactions.find(t => String(t.id) === String(id));
     if (!txn) return;
-    if (!confirm(`Delete this transaction?\n\nItem: ${txn.itemName}\nType: ${txn.type}  |  Qty: ${parseFloat(txn.qty).toFixed(2)}  |  Date: ${txn.date}\n\nThis cannot be undone.`)) return;
+    const _dDel = (I18N[currentLang] || I18N['en']);
+    if (!confirm((_dDel.confirm_delete_txn || 'Delete this transaction?\n\nItem: {item}\nType: {type}  |  Qty: {qty}  |  Date: {date}\n\nThis cannot be undone.')
+        .replace('{item}', txn.itemName).replace('{type}', txn.type).replace('{qty}', parseFloat(txn.qty).toFixed(2)).replace('{date}', _mtpDmy(txn.date)))) return;
 
     const deletingEstate = activeEstate || txn.estate;
     const tombstoneKey = `opp_deleted_txn_ids::${deletingEstate}`;
@@ -10248,6 +10250,11 @@ const I18N = {
         rf_no_data:               'No rainfall records yet.',
         rf_saved_ok:              'Rainfall transaction saved!',
         rf_save_error:            'Error saving rainfall',
+        confirm_delete_txn:       'Delete this transaction?\n\nItem: {item}\nType: {type}  |  Qty: {qty}  |  Date: {date}\n\nThis cannot be undone.',
+        msg_no_picture_txn:       'No picture available for this transaction.',
+        msg_no_picture:           'No picture available.',
+        msg_no_permission:        'You do not have permission to access this section.',
+        confirm_sign_out:         'Sign out?',
 
         /* Tools module */
         sb_section_tools:         'Tools',
@@ -10792,6 +10799,11 @@ const I18N = {
         rf_no_data:               'Tiada rekod hujan lagi.',
         rf_saved_ok:              'Transaksi hujan berjaya disimpan!',
         rf_save_error:            'Ralat menyimpan rekod hujan',
+        confirm_delete_txn:       'Padam transaksi ini?\n\nItem: {item}\nJenis: {type}  |  Kuantiti: {qty}  |  Tarikh: {date}\n\nTindakan ini tidak boleh dibatalkan.',
+        msg_no_picture_txn:       'Tiada gambar untuk transaksi ini.',
+        msg_no_picture:           'Tiada gambar.',
+        msg_no_permission:        'Anda tiada kebenaran untuk membuka bahagian ini.',
+        confirm_sign_out:         'Log keluar?',
 
         /* Tools module */
         sb_section_tools:         'Peralatan',
@@ -12673,7 +12685,7 @@ function _applyViewOnlyLockNow(sectionId) {
 
 // ── Logout ─────────────────────────────────────────────────────────
 function logoutUser() {
-    if (!confirm('Sign out?')) return;
+    if (!confirm((I18N[currentLang] || I18N['en']).confirm_sign_out || 'Sign out?')) return;
     stopStatusWatcher();
     clearSession();
     sessionStorage.removeItem('opp_active_section');
@@ -15692,7 +15704,7 @@ function clearTxnPicture() {
    ================================================================= */
 function viewTxnPicture(id) {
     const txn = transactions.find(t => String(t.id) === String(id));
-    if (!txn || !txn.picture) { alert('No picture available for this transaction.'); return; }
+    if (!txn || !txn.picture) { alert((I18N[currentLang] || I18N['en']).msg_no_picture_txn || 'No picture available for this transaction.'); return; }
     _mtpViewPhotos(_mtpRecordPhotos(txn), 0); // Mantap: every photo of the record
 }
 
@@ -17607,7 +17619,7 @@ function clearToolsTxnPicture() {
 }
 function viewToolsTxnPicture(id) {
     var txn = (typeof transactions !== 'undefined' ? transactions : []).find(function(t) { return String(t.id) === String(id); });
-    if (!txn || !txn.picture) { alert('No picture available.'); return; }
+    if (!txn || !txn.picture) { alert((I18N[currentLang] || I18N['en']).msg_no_picture || 'No picture available.'); return; }
     _mtpViewPhotos(_mtpRecordPhotos(txn), 0); // Mantap: every photo of the record
 }
 window.previewToolsTxnPicture = previewToolsTxnPicture;
@@ -17619,7 +17631,7 @@ function switchToolsTab(tab) {
         var _sess = loadSession();
         if (_sess && _sess.role !== 'superadmin') {
             var _access = typeof getSectionAccess === 'function' ? getSectionAccess(_sess, 'toolsrecord') : 'none';
-            if (_access === 'none') { alert('You do not have permission to access this section.'); return; }
+            if (_access === 'none') { alert((I18N[currentLang] || I18N['en']).msg_no_permission || 'You do not have permission to access this section.'); return; }
         }
     }
     var txnPanel = document.getElementById('toolsTabTxnPanel');
@@ -17906,7 +17918,7 @@ function navigateToFirstStockSection() {
     const stockOrder = ['transactions', 'summary', 'ledger'];
     if (session && session.role !== 'superadmin') {
         const first = stockOrder.find(s => getSectionAccess(session, s) !== 'none');
-        if (!first) { alert('You do not have permission to access this section.'); return; }
+        if (!first) { alert((I18N[currentLang] || I18N['en']).msg_no_permission || 'You do not have permission to access this section.'); return; }
         navigateToSection(first);
     } else {
         navigateToSection('transactions');
@@ -17918,7 +17930,7 @@ function navigateToFirstFieldOpsSection() {
     const order = ['roundprogress', 'maintprogress', 'chemusage', 'ffbrecord'];
     if (session && session.role !== 'superadmin') {
         const first = order.find(s => getSectionAccess(session, s) !== 'none');
-        if (!first) { alert('You do not have permission to access this section.'); return; }
+        if (!first) { alert((I18N[currentLang] || I18N['en']).msg_no_permission || 'You do not have permission to access this section.'); return; }
         navigateToSection(first);
     } else {
         navigateToSection('roundprogress');
@@ -17930,7 +17942,7 @@ function navigateToFirstReportsSection() {
     const order = ['fertrecord', 'chemrecord', 'plantrecord'];
     if (session && session.role !== 'superadmin') {
         const first = order.find(s => getSectionAccess(session, s) !== 'none');
-        if (!first) { alert('You do not have permission to access this section.'); return; }
+        if (!first) { alert((I18N[currentLang] || I18N['en']).msg_no_permission || 'You do not have permission to access this section.'); return; }
         navigateToSection(first);
     } else {
         navigateToSection('fertrecord');
@@ -17947,7 +17959,7 @@ function navigateToFirstRainfallSection() {
     const order = ['rainfall', 'rainfallreport', 'rainfallsummary'];
     if (session && session.role !== 'superadmin') {
         const first = order.find(s => getSectionAccess(session, s) !== 'none');
-        if (!first) { alert('You do not have permission to access this section.'); return; }
+        if (!first) { alert((I18N[currentLang] || I18N['en']).msg_no_permission || 'You do not have permission to access this section.'); return; }
         navigateToSection(first);
     } else {
         navigateToSection('rainfall');
@@ -17962,7 +17974,7 @@ function navigateToFirstToolsSection() {
         } else if (getSectionAccess(session, 'toolsrecord') !== 'none') {
             navigateToSection('toolsrecord');
         } else {
-            alert('You do not have permission to access this section.');
+            alert((I18N[currentLang] || I18N['en']).msg_no_permission || 'You do not have permission to access this section.');
         }
     } else {
         navigateToSection('tools');
@@ -18570,7 +18582,7 @@ function navigateToSection(target) {
         const _trSession = loadSession();
         if (_trSession && _trSession.role !== 'superadmin') {
             const _trAccess = typeof getSectionAccess === 'function' ? getSectionAccess(_trSession, 'toolsrecord') : 'none';
-            if (_trAccess === 'none') { alert('You do not have permission to access this section.'); return; }
+            if (_trAccess === 'none') { alert((I18N[currentLang] || I18N['en']).msg_no_permission || 'You do not have permission to access this section.'); return; }
         }
         // Navigate directly to the tools section DOM (bypassing its own permission check),
         // since toolsrecord is a tab panel inside the tools page, not a separate page-section.
@@ -18594,7 +18606,7 @@ function navigateToSection(target) {
         if (['useradmin','settings','items','locations','manuring','fieldmaint'].includes(target)) return;
         if (target !== 'home') {
             const access = typeof getSectionAccess === 'function' ? getSectionAccess(session, target) : 'none';
-            if (access === 'none') { alert('You do not have permission to access this section.'); return; }
+            if (access === 'none') { alert((I18N[currentLang] || I18N['en']).msg_no_permission || 'You do not have permission to access this section.'); return; }
         }
     }
     // Toggle home-mode (hides sidebar on home page)

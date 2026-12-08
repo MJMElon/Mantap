@@ -3,7 +3,8 @@ import { Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { LangToggle } from '../../components/LangToggle';
 import { getWorker, portalMeOrDenied, portCompany, previewWorkerFromAdmin, refreshWorker, setPortCompany, signOutAdmin, signOutWorker, updateWorker, type PortalMe } from '../../lib/auth';
 import { useI18n } from '../../lib/i18n';
-import { MODULES } from '../../lib/modules';
+import { MODULES, machineryOn } from '../../lib/modules';
+import { syncWorkerMachinery } from '../../lib/cmms';
 import { DailyUpdate } from './DailyUpdate';
 
 /** MANTAP mobile home: the module buttons. The ☰ menu has two dropdowns to pick
@@ -25,6 +26,7 @@ export function MobileHomePage() {
   const [drawer, setDrawer] = useState(false);
   const [menu, setMenu] = useState(false);
   const [profile, setProfile] = useState(false);
+  const [, setMachTick] = useState(0); // redraw after the Machinery sign-in
 
   // Pick up access / estate / status changes made by the admin.
   useEffect(() => {
@@ -38,7 +40,13 @@ export function MobileHomePage() {
       });
       return;
     }
-    refreshWorker().then((w) => (w ? setWorker(w) : navigate('/m?inactive=1', { replace: true })));
+    refreshWorker().then(async (w) => {
+      if (!w) return navigate('/m?inactive=1', { replace: true });
+      setWorker(w);
+      // Machinery switches (MANTAP User Setting): sign in to / out of CMMS 2 to match, then redraw
+      await syncWorkerMachinery(w.id);
+      setMachTick((n) => n + 1);
+    });
   }, [navigate]);
 
   // Preview without a location yet (e.g. opened before the companies were known): fill it in
@@ -63,7 +71,10 @@ export function MobileHomePage() {
   const company = worker.preview && worker.company_id
     ? (companies.find((c) => c.id === worker.company_id) ?? { id: worker.company_id, name: worker.company_name || '' })
     : tabCo;
-  const locations = worker.preview ? (company && me?.locations ? me.locations[company.id] ?? [] : []) : worker.estates;
+  // A company with no locations in the Intranet works under the company name (as in Stock /
+  // Rainfall); the session's estates also cover the portal not being answered yet.
+  const portalLocs = company && me?.locations ? (me.locations[company.id] ?? []).filter(Boolean) : [];
+  const locations = worker.preview && portalLocs.length ? portalLocs : worker.estates;
   const location = worker.estate && locations.includes(worker.estate) ? worker.estate : locations[0] || '';
 
   function pickCompany(id: string) {
@@ -120,7 +131,7 @@ export function MobileHomePage() {
       </main>
 
       {/* Daily update: the round button and its window (rainfall, Machinery Status) */}
-      <DailyUpdate worker={worker} company={company} location={location} hasRain={has('rainfall') && worker.estates.length > 0} hasMachinery={has('machinery')} />
+      <DailyUpdate worker={worker} company={company} location={location} hasRain={has('rainfall') && worker.estates.length > 0} hasMachinery={worker.preview ? has('machinery') : machineryOn(worker.permissions, 'mach_daily')} />
 
       {/* ☰ drawer: company, then location */}
       <div className={`drawer-bg${drawer ? ' open' : ''}`} onClick={() => setDrawer(false)} />

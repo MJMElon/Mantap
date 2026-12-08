@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useOutletContext } from 'react-router-dom';
 import type { PortalMe } from '../../lib/auth';
 import { useErrorText, useI18n } from '../../lib/i18n';
-import { STOCK_SECTIONS, stockAccess } from '../../lib/modules';
+import { MACHINERY_SECTIONS, STOCK_SECTIONS, stockAccess } from '../../lib/modules';
 import type { Worker } from '../../lib/types';
 import {
   removePortalUser, deleteWorker, listPortalUsers, listWorkers, resetWorkerPassword, setWorkerStatus, type PortalUser,
@@ -124,7 +124,7 @@ export function UserSettingPage() {
               {workers !== null && workerList.length === 0 && <tr><td colSpan={7} className="muted">{t('no_workers')}</td></tr>}
               {workerList.map((w) => {
                 const active = w.status !== 'inactive';
-                const access = STOCK_SECTIONS.filter((x) => stockAccess(w.permissions, x.id) !== 'none');
+                const access = [...STOCK_SECTIONS, ...MACHINERY_SECTIONS].filter((x) => stockAccess(w.permissions, x.id) !== 'none');
                 return (
                   <tr key={w.id}>
                     <td><strong>{w.name}</strong></td>

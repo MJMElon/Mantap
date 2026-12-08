@@ -1214,7 +1214,7 @@
 <script>
 // APP_BUILD is checked by the auto-refresh guard below.
 // Bump this string whenever code is deployed to force stale cached pages to reload.
-var APP_BUILD = '20261207-122';
+var APP_BUILD = '20261208-126';
 (function () {
     var _vr = window.location.search.indexOf('_vr') !== -1;
     // Legacy guard: very old cached pages have no APP_BUILD at all.
@@ -6590,6 +6590,21 @@ function getRoundPkgUnit(round) {
     return (item && item.packageUnit) ? item.packageUnit : 'bags';
 }
 
+// Mantap: the unit the Fertilizer Issuance Record shows. An item whose Default Input Unit is
+// Base shows everything in its base unit (kg); else in its package unit (MT / bags), as before.
+function _fertRecordUnit(round) {
+    const item      = items.find(i => String(i.id) === String(round.fertilizerItemId));
+    const kgPerUnit = getKgPerUnit(round);
+    const useBase   = !!item && (item.defaultQtyUnit || 'base') === 'base';
+    return {
+        useBase,
+        unit: useBase ? (item.baseUnit || item.unit || 'kg') : getRoundPkgUnit(round),
+        toDisplay: (kg) => (useBase || !(kgPerUnit > 0)) ? kg : kg / kgPerUnit,
+        budget: (bName) => useBase ? calcBlockBudget(round, bName) * kgPerUnit : calcBlockBudget(round, bName),
+        fmt: (v) => (Number(v) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
+    };
+}
+
 // Budgeted Fertilizer Needed = (Selected Blocks' Palms × kg/palm) ÷ kg per unit
 // kg per unit comes from the fertilizer item's Qty/Unit field in Item File
 function calcRoundBudget(round) {
@@ -7209,7 +7224,9 @@ function renderSummary() {
 async function deleteSummaryTransaction(id) {
     const txn = transactions.find(t => String(t.id) === String(id));
     if (!txn) return;
-    if (!confirm(`Delete this transaction?\n\nItem: ${txn.itemName}\nType: ${txn.type}  |  Qty: ${parseFloat(txn.qty).toFixed(2)}  |  Date: ${txn.date}\n\nThis cannot be undone.`)) return;
+    const _dDel = (I18N[currentLang] || I18N['en']);
+    if (!confirm((_dDel.confirm_delete_txn || 'Delete this transaction?\n\nItem: {item}\nType: {type}  |  Qty: {qty}  |  Date: {date}\n\nThis cannot be undone.')
+        .replace('{item}', txn.itemName).replace('{type}', txn.type).replace('{qty}', parseFloat(txn.qty).toFixed(2)).replace('{date}', _mtpDmy(txn.date)))) return;
 
     const deletingEstate = activeEstate || txn.estate;
     const tombstoneKey = `opp_deleted_txn_ids::${deletingEstate}`;
@@ -10247,6 +10264,12 @@ const I18N = {
         rf_col_action:            'Action',
         rf_no_data:               'No rainfall records yet.',
         rf_saved_ok:              'Rainfall transaction saved!',
+        rf_save_error:            'Error saving rainfall',
+        confirm_delete_txn:       'Delete this transaction?\n\nItem: {item}\nType: {type}  |  Qty: {qty}  |  Date: {date}\n\nThis cannot be undone.',
+        msg_no_picture_txn:       'No picture available for this transaction.',
+        msg_no_picture:           'No picture available.',
+        msg_no_permission:        'You do not have permission to access this section.',
+        confirm_sign_out:         'Sign out?',
 
         /* Tools module */
         sb_section_tools:         'Tools',
@@ -10790,6 +10813,12 @@ const I18N = {
         rf_col_action:            'Tindakan',
         rf_no_data:               'Tiada rekod hujan lagi.',
         rf_saved_ok:              'Transaksi hujan berjaya disimpan!',
+        rf_save_error:            'Ralat menyimpan rekod hujan',
+        confirm_delete_txn:       'Padam transaksi ini?\n\nItem: {item}\nJenis: {type}  |  Kuantiti: {qty}  |  Tarikh: {date}\n\nTindakan ini tidak boleh dibatalkan.',
+        msg_no_picture_txn:       'Tiada gambar untuk transaksi ini.',
+        msg_no_picture:           'Tiada gambar.',
+        msg_no_permission:        'Anda tiada kebenaran untuk membuka bahagian ini.',
+        confirm_sign_out:         'Log keluar?',
 
         /* Tools module */
         sb_section_tools:         'Peralatan',
@@ -10871,6 +10900,8 @@ const I18N = {
         dash_comment_placeholder: 'Tulis ulasan…',
     }
 };
+// Mantap: also on window, so the messages that read window.I18N (rainfall saved, ...) follow the language
+window.I18N = I18N;
 
 // Current active language (default English)
 let currentLang = 'en';
@@ -11272,14 +11303,15 @@ function updateTxnRowTotal() {
     var pkgUnit   = item && item.packageUnit;
     var qtyPerPkg = item && parseFloat(item.qtyPerUnit);
     var dispQty, dispUnit;
-    if (pkgUnit && qtyPerPkg > 0) {
+    // Mantap: follows the item's Default Input Unit (Package → MT / bags, else the base unit)
+    if (pkgUnit && qtyPerPkg > 0 && item.defaultQtyUnit === 'package') {
         dispQty  = parseFloat((baseTotal / qtyPerPkg).toFixed(2));
         dispUnit = pkgUnit;
     } else {
         dispQty  = parseFloat(baseTotal.toFixed(2));
         dispUnit = (item && (item.baseUnit || item.unit)) || '—';
     }
-    valEl.textContent = dispQty + ' ' + dispUnit;
+    valEl.textContent = dispQty.toLocaleString('en-US', { maximumFractionDigits: 2 }) + ' ' + dispUnit;
     totalEl.style.display = 'flex';
 }
 
@@ -12669,7 +12701,7 @@ function _applyViewOnlyLockNow(sectionId) {
 
 // ── Logout ─────────────────────────────────────────────────────────
 function logoutUser() {
-    if (!confirm('Sign out?')) return;
+    if (!confirm((I18N[currentLang] || I18N['en']).confirm_sign_out || 'Sign out?')) return;
     stopStatusWatcher();
     clearSession();
     sessionStorage.removeItem('opp_active_section');
@@ -14586,6 +14618,7 @@ function renderFertRecord() {
 
     const kgPerUnit   = getKgPerUnit(round);
     const pkgUnit     = getRoundPkgUnit(round);
+    const _fu         = _fertRecordUnit(round); // Mantap: base unit (kg) or package unit (MT / bags), by the item's Default Input Unit
     const fertItem    = items.find(i => String(i.id) === String(round.fertilizerItemId));
     const itemId      = round.fertilizerItemId;
 
@@ -14597,8 +14630,8 @@ function renderFertRecord() {
     // ── Summary stats per block ────────────────────────────────────
     const blockSummary = roundBlocks.map(bName => {
         const appliedKg  = calcBlockApplied(round.id, bName);
-        const appliedPkg = kgPerUnit > 0 ? appliedKg / kgPerUnit : appliedKg;
-        const budgetPkg  = calcBlockBudget(round, bName);
+        const appliedPkg = _fu.toDisplay(appliedKg);
+        const budgetPkg  = _fu.budget(bName);
         const pct        = budgetPkg > 0 ? (appliedPkg / budgetPkg) * 100 : 0;
         const palms      = _mtpBlockPalms(round, bName); // Mantap: from Estate Info
         return { bName, appliedPkg, budgetPkg, pct, palms };
@@ -14633,7 +14666,7 @@ function renderFertRecord() {
         const bfRows = txnWithBal.filter(t => (t.date || '') < bfCutoff);
         bfQty = bfRows.length > 0 ? bfRows[bfRows.length - 1]._bal : 0;
     }
-    const bfPkg = kgPerUnit > 0 ? bfQty / kgPerUnit : bfQty;
+    const bfPkg = _fu.toDisplay(bfQty);
 
     // ── Filter display: In/Adj tagged to this round + Out for this round only ──
     let display = txnWithBal.filter(t => {
@@ -14689,10 +14722,10 @@ function renderFertRecord() {
         `<th style="padding:6px 10px;text-align:right;background:#f0fdf4;color:#166534;border:1px solid #dcfce7;">${b.bName}</th>`
     ).join('');
     const appliedCells = blockSummary.map(b =>
-        `<td style="padding:5px 10px;text-align:right;border:1px solid #f0f0f0;">${b.appliedPkg.toFixed(2)}</td>`
+        `<td style="padding:5px 10px;text-align:right;border:1px solid #f0f0f0;">${_fu.fmt(b.appliedPkg)}</td>`
     ).join('');
     const budgetCells = blockSummary.map(b =>
-        `<td style="padding:5px 10px;text-align:right;background:#f9fafb;border:1px solid #f0f0f0;">${b.budgetPkg.toFixed(2)}</td>`
+        `<td style="padding:5px 10px;text-align:right;background:#f9fafb;border:1px solid #f0f0f0;">${_fu.fmt(b.budgetPkg)}</td>`
     ).join('');
     const pctCells = blockSummary.map(b => {
         const clr = b.pct >= 95 ? '#166534' : b.pct >= 50 ? '#b45309' : '#dc2626';
@@ -14712,14 +14745,14 @@ function renderFertRecord() {
                 </thead>
                 <tbody>
                     <tr>
-                        <td style="padding:5px 10px;font-weight:600;border:1px solid #f0f0f0;">${d.fr_row_applied || 'Total Applied'}</td>
+                        <td style="padding:5px 10px;font-weight:600;border:1px solid #f0f0f0;">${d.fr_row_applied || 'Total Applied'} (${_fu.unit})</td>
                         ${appliedCells}
-                        <td style="padding:5px 10px;text-align:right;font-weight:700;border:1px solid #f0f0f0;">${totalApplied.toFixed(2)}</td>
+                        <td style="padding:5px 10px;text-align:right;font-weight:700;border:1px solid #f0f0f0;">${_fu.fmt(totalApplied)}</td>
                     </tr>
                     <tr>
-                        <td style="padding:5px 10px;font-weight:600;background:#f9fafb;border:1px solid #f0f0f0;">${d.fr_row_budgeted || 'Budgeted Fertilizer Needed'}</td>
+                        <td style="padding:5px 10px;font-weight:600;background:#f9fafb;border:1px solid #f0f0f0;">${d.fr_row_budgeted || 'Budgeted Fertilizer Needed'} (${_fu.unit})</td>
                         ${budgetCells}
-                        <td style="padding:5px 10px;text-align:right;font-weight:700;background:#f9fafb;border:1px solid #f0f0f0;">${totalBudget.toFixed(2)}</td>
+                        <td style="padding:5px 10px;text-align:right;font-weight:700;background:#f9fafb;border:1px solid #f0f0f0;">${_fu.fmt(totalBudget)}</td>
                     </tr>
                     <tr>
                         <td style="padding:5px 10px;font-weight:600;border:1px solid #f0f0f0;">${d.fr_row_pct || '% Applied'}</td>
@@ -14733,7 +14766,7 @@ function renderFertRecord() {
     // Status line with Bring Forward
     const statusHtml = `<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:14px;padding:6px 2px;border-bottom:1px solid #f0f0f0;">
         <p style="font-size:13px;font-weight:600;color:${totalPctClr};margin:0;">${totalPct >= 95 ? '&gt; 95% ' : totalPct.toFixed(1) + '% '}${d.fr_status_completed || 'Completed'}</p>
-        <p style="font-size:13px;color:#555;margin:0;">${d.fr_bring_forward || 'Bring Forward'} : <strong>${bfPkg.toFixed(2)}</strong></p>
+        <p style="font-size:13px;color:#555;margin:0;">${d.fr_bring_forward || 'Bring Forward'} : <strong>${_fu.fmt(bfPkg)} ${_fu.unit}</strong></p>
     </div>`;
 
     // Detail pivot table
@@ -14749,22 +14782,22 @@ function renderFertRecord() {
         detailRows = `<tr><td colspan="${nCols}" style="padding:14px;text-align:center;color:#9ca3af;">${d.fr_no_data || 'No records found.'}</td></tr>`;
     } else {
         detailRows = dateRows.map(row => {
-            const qtyInPkg   = kgPerUnit > 0 ? row.qtyInKg / kgPerUnit : row.qtyInKg;
+            const qtyInPkg   = _fu.toDisplay(row.qtyInKg);
             const blockCells = roundBlocks.map(b => {
                 const outKg  = row.blockOuts[b] || 0;
-                const outPkg = kgPerUnit > 0 ? outKg / kgPerUnit : outKg;
-                return `<td style="padding:5px 8px;text-align:right;border-bottom:1px solid #f0fdf4;font-size:13px;">${outPkg > 0 ? outPkg.toFixed(2) : '<span style="color:#d1d5db;">-</span>'}</td>`;
+                const outPkg = _fu.toDisplay(outKg);
+                return `<td style="padding:5px 8px;text-align:right;border-bottom:1px solid #f0fdf4;font-size:13px;">${outPkg > 0 ? _fu.fmt(outPkg) : '<span style="color:#d1d5db;">-</span>'}</td>`;
             }).join('');
             const totalOutKg  = roundBlocks.reduce((s, b) => s + (row.blockOuts[b] || 0), 0);
-            const totalOutPkg = kgPerUnit > 0 ? totalOutKg / kgPerUnit : totalOutKg;
-            const balPkg      = kgPerUnit > 0 ? row.lastBal / kgPerUnit : row.lastBal;
+            const totalOutPkg = _fu.toDisplay(totalOutKg);
+            const balPkg      = _fu.toDisplay(row.lastBal);
             const balStyle    = balPkg < 0 ? 'color:#dc2626;font-weight:700;' : 'font-weight:600;';
             return `<tr style="border-bottom:1px solid #f0fdf4;" onmouseover="this.style.background='#f0fdf4';this.cells[0].style.background='#f0fdf4'" onmouseout="this.style.background='';this.cells[0].style.background='#fff'">
                 <td style="padding:5px 8px;font-size:13px;white-space:nowrap;position:sticky;left:0;z-index:1;background:#fff;">${row.dt}</td>
-                <td style="padding:5px 8px;text-align:right;font-size:13px;color:#15803d;">${qtyInPkg > 0 ? qtyInPkg.toFixed(2) : '<span style="color:#d1d5db;">-</span>'}</td>
+                <td style="padding:5px 8px;text-align:right;font-size:13px;color:#15803d;">${qtyInPkg > 0 ? _fu.fmt(qtyInPkg) : '<span style="color:#d1d5db;">-</span>'}</td>
                 ${blockCells}
-                <td style="padding:5px 8px;text-align:right;font-size:13px;font-weight:600;">${totalOutPkg > 0 ? totalOutPkg.toFixed(2) : '<span style="color:#d1d5db;">-</span>'}</td>
-                <td style="padding:5px 8px;text-align:right;font-size:13px;${balStyle}">${balPkg.toFixed(2)}</td>
+                <td style="padding:5px 8px;text-align:right;font-size:13px;font-weight:600;">${totalOutPkg > 0 ? _fu.fmt(totalOutPkg) : '<span style="color:#d1d5db;">-</span>'}</td>
+                <td style="padding:5px 8px;text-align:right;font-size:13px;${balStyle}">${_fu.fmt(balPkg)}</td>
             </tr>`;
         }).join('');
     }
@@ -14775,10 +14808,10 @@ function renderFertRecord() {
                 <thead style="position:sticky;top:0;z-index:3;background:#dcfce7;color:#166534;">
                     <tr>
                         <th rowspan="2" style="padding:6px 8px;text-align:left;border:1px solid #bbf7d0;position:sticky;left:0;z-index:4;background:#dcfce7;">${d.col_date || 'Date'}</th>
-                        <th rowspan="2" style="padding:6px 8px;text-align:right;border:1px solid #bbf7d0;background:#dcfce7;">${d.fr_col_qty_in || 'Quantity In'}</th>
-                        <th colspan="${roundBlocks.length}" style="padding:6px 8px;text-align:center;background:#fef9c3;color:#92400e;border:1px solid #fde68a;">${d.fr_col_qty_out || 'Quantity Out'}</th>
-                        <th rowspan="2" style="padding:6px 8px;text-align:right;border:1px solid #bbf7d0;background:#dcfce7;">${d.fr_col_total_out || 'Total Quantity Out'}</th>
-                        <th rowspan="2" style="padding:6px 8px;text-align:right;border:1px solid #bbf7d0;background:#dcfce7;">${d.col_balance || 'Balance'}</th>
+                        <th rowspan="2" style="padding:6px 8px;text-align:right;border:1px solid #bbf7d0;background:#dcfce7;">${d.fr_col_qty_in || 'Quantity In'} (${_fu.unit})</th>
+                        <th colspan="${roundBlocks.length}" style="padding:6px 8px;text-align:center;background:#fef9c3;color:#92400e;border:1px solid #fde68a;">${d.fr_col_qty_out || 'Quantity Out'} (${_fu.unit})</th>
+                        <th rowspan="2" style="padding:6px 8px;text-align:right;border:1px solid #bbf7d0;background:#dcfce7;">${d.fr_col_total_out || 'Total Quantity Out'} (${_fu.unit})</th>
+                        <th rowspan="2" style="padding:6px 8px;text-align:right;border:1px solid #bbf7d0;background:#dcfce7;">${d.col_balance || 'Balance'} (${_fu.unit})</th>
                     </tr>
                     <tr>
                         ${blockHdrs}
@@ -14800,6 +14833,7 @@ function _getFertRecordPivotData() {
     if (!round) return null;
     const kgPerUnit   = getKgPerUnit(round);
     const pkgUnit     = getRoundPkgUnit(round);
+    const _fu         = _fertRecordUnit(round); // Mantap: base unit (kg) or package unit (MT / bags), by the item's Default Input Unit
     const itemId      = round.fertilizerItemId;
     const roundBlocks = _mtpRoundBlockNames(round); // Mantap: else every Estate Info block
     const fromFilter = (document.getElementById('fertRecordFrom') || {}).value || '';
@@ -14807,8 +14841,8 @@ function _getFertRecordPivotData() {
 
     const blockSummary = roundBlocks.map(bName => {
         const appliedKg  = calcBlockApplied(round.id, bName);
-        const appliedPkg = kgPerUnit > 0 ? appliedKg / kgPerUnit : appliedKg;
-        const budgetPkg  = calcBlockBudget(round, bName);
+        const appliedPkg = _fu.toDisplay(appliedKg);
+        const budgetPkg  = _fu.budget(bName);
         const pct        = budgetPkg > 0 ? (appliedPkg / budgetPkg) * 100 : 0;
         return { bName, appliedPkg, budgetPkg, pct };
     });
@@ -14839,7 +14873,7 @@ function _getFertRecordPivotData() {
         const _bfRows = txnWithBal.filter(t => (t.date||'') < _bfCutoff);
         _bfQty = _bfRows.length > 0 ? _bfRows[_bfRows.length - 1]._bal : 0;
     }
-    const bfPkg = kgPerUnit > 0 ? _bfQty / kgPerUnit : _bfQty;
+    const bfPkg = _fu.toDisplay(_bfQty);
 
     // ── Filter display: In/Adj tagged to this round + Out for this round only ──
     let display = txnWithBal.filter(t => {
@@ -14867,7 +14901,7 @@ function _getFertRecordPivotData() {
     });
     const dateRows = Object.values(dateMap).sort((a, b) => a.dt < b.dt ? -1 : a.dt > b.dt ? 1 : 0);
 
-    return { round, kgPerUnit, pkgUnit, roundBlocks, blockSummary, totalApplied, totalBudget, totalPct, dateRows, bfPkg };
+    return { round, kgPerUnit, pkgUnit: _fu.unit, _fu, roundBlocks, blockSummary, totalApplied, totalBudget, totalPct, dateRows, bfPkg };
 }
 
 function clearFertRecord() {
@@ -14880,7 +14914,7 @@ function exportFertRecord() {
     if (typeof XLSX === 'undefined') { alert('Excel library not loaded.'); return; }
     const data = _getFertRecordPivotData();
     if (!data) { alert('Please select a Manuring Round first.'); return; }
-    const { round, kgPerUnit, pkgUnit, roundBlocks, blockSummary, totalApplied, totalBudget, totalPct, dateRows, bfPkg } = data;
+    const { round, kgPerUnit, pkgUnit, _fu, roundBlocks, blockSummary, totalApplied, totalBudget, totalPct, dateRows, bfPkg } = data;
 
     if (dateRows.length === 0) { alert('No data to export.'); return; }
 
@@ -14913,15 +14947,15 @@ function exportFertRecord() {
 
     // Detail rows
     dateRows.forEach(row => {
-        const qtyInPkg   = kgPerUnit > 0 ? row.qtyInKg / kgPerUnit : row.qtyInKg;
+        const qtyInPkg   = _fu.toDisplay(row.qtyInKg);
         const blockVals  = roundBlocks.map(b => {
             const outKg  = row.blockOuts[b] || 0;
-            const outPkg = kgPerUnit > 0 ? outKg / kgPerUnit : outKg;
+            const outPkg = _fu.toDisplay(outKg);
             return outPkg > 0 ? parseFloat(outPkg.toFixed(2)) : '';
         });
         const totalOutKg  = roundBlocks.reduce((s, b) => s + (row.blockOuts[b] || 0), 0);
-        const totalOutPkg = kgPerUnit > 0 ? totalOutKg / kgPerUnit : totalOutKg;
-        const balPkg      = kgPerUnit > 0 ? row.lastBal / kgPerUnit : row.lastBal;
+        const totalOutPkg = _fu.toDisplay(totalOutKg);
+        const balPkg      = _fu.toDisplay(row.lastBal);
         wsRows.push([row.dt, qtyInPkg > 0 ? parseFloat(qtyInPkg.toFixed(2)) : '', ...blockVals, parseFloat(totalOutPkg.toFixed(2)), parseFloat(balPkg.toFixed(2))]);
     });
 
@@ -15688,7 +15722,7 @@ function clearTxnPicture() {
    ================================================================= */
 function viewTxnPicture(id) {
     const txn = transactions.find(t => String(t.id) === String(id));
-    if (!txn || !txn.picture) { alert('No picture available for this transaction.'); return; }
+    if (!txn || !txn.picture) { alert((I18N[currentLang] || I18N['en']).msg_no_picture_txn || 'No picture available for this transaction.'); return; }
     _mtpViewPhotos(_mtpRecordPhotos(txn), 0); // Mantap: every photo of the record
 }
 
@@ -16129,12 +16163,13 @@ function saveRainfallTxn() {
     const date    = document.getElementById('rfDate').value;
     const mm      = parseFloat(document.getElementById('rfMm').value);
     const editId  = document.getElementById('rfEditId').value;
-    if (!date) { alert('Please select a date.'); return; }
-    if (isNaN(mm) || mm < 0) { alert('Please enter a valid rainfall amount (mm).'); return; }
-    if (!activeEstate) { alert('Please select an Estate before saving data.'); return; }
+    var _dRf = I18N[currentLang] || I18N['en'];
+    if (!date) { alert(_dRf.mobile_rf_alert_no_date || 'Please select a date.'); return; }
+    if (isNaN(mm) || mm < 0) { alert(_dRf.mobile_rf_alert_invalid_mm || 'Please enter a valid rainfall amount (mm).'); return; }
+    if (!activeEstate) { alert(_dRf.alert_select_estate || 'Please select an Estate before saving data.'); return; }
     // Prevent duplicate dates (ignore current record when editing)
     const dupCheck = rainfallTxns.find(r => r.date === date && String(r.id) !== editId);
-    if (dupCheck) { alert('A rainfall record for ' + date.split('-').reverse().join('-') + ' already exists. Please edit the existing record instead.'); return; }
+    if (dupCheck) { alert((_dRf.mobile_rf_duplicate || 'A rainfall record for {date} already exists. Please edit the existing record.').replace('{date}', date.split('-').reverse().join('-'))); return; }
     const picture = getRainfallPictureBase64();
     if (editId) {
         // Update existing record
@@ -16433,7 +16468,7 @@ function _doSaveMobileRainfallTxn(picture) {
     var _dSave = I18N[currentLang] || I18N['en'];
     if (!date) { alert(_dSave.mobile_rf_alert_no_date || 'Please select a date.'); return; }
     if (isNaN(mm) || mm < 0) { alert(_dSave.mobile_rf_alert_invalid_mm || 'Please enter a valid rainfall amount.'); return; }
-    if (!activeEstate) { alert('Please select an Estate first.'); return; }
+    if (!activeEstate) { alert(_dSave.alert_select_estate || 'Please select an Estate first.'); return; }
     // Prevent duplicate dates (ignore current record when editing)
     var dupCheck = rainfallTxns.find(function(r) { return r.date === date && String(r.id) !== String(editId); });
     if (dupCheck) {
@@ -16495,7 +16530,7 @@ function saveMobileRainfallTxn() {
                 try { _doSaveMobileRainfallTxn(compressed); }
                 catch (err) {
                     console.error('[saveMobileRainfallTxn]', err);
-                    alert('Error saving rainfall: ' + (err && err.message ? err.message : err));
+                    alert(((I18N[currentLang] || I18N['en']).rf_save_error || 'Error saving rainfall') + ': ' + (err && err.message ? err.message : err));
                 }
             });
         } else {
@@ -16503,7 +16538,7 @@ function saveMobileRainfallTxn() {
         }
     } catch (err) {
         console.error('[saveMobileRainfallTxn]', err);
-        alert('Error saving rainfall: ' + (err && err.message ? err.message : err));
+        alert(((I18N[currentLang] || I18N['en']).rf_save_error || 'Error saving rainfall') + ': ' + (err && err.message ? err.message : err));
     }
 }
 // ── Mobile category page ──────────────────────────────────────────────
@@ -17602,7 +17637,7 @@ function clearToolsTxnPicture() {
 }
 function viewToolsTxnPicture(id) {
     var txn = (typeof transactions !== 'undefined' ? transactions : []).find(function(t) { return String(t.id) === String(id); });
-    if (!txn || !txn.picture) { alert('No picture available.'); return; }
+    if (!txn || !txn.picture) { alert((I18N[currentLang] || I18N['en']).msg_no_picture || 'No picture available.'); return; }
     _mtpViewPhotos(_mtpRecordPhotos(txn), 0); // Mantap: every photo of the record
 }
 window.previewToolsTxnPicture = previewToolsTxnPicture;
@@ -17614,7 +17649,7 @@ function switchToolsTab(tab) {
         var _sess = loadSession();
         if (_sess && _sess.role !== 'superadmin') {
             var _access = typeof getSectionAccess === 'function' ? getSectionAccess(_sess, 'toolsrecord') : 'none';
-            if (_access === 'none') { alert('You do not have permission to access this section.'); return; }
+            if (_access === 'none') { alert((I18N[currentLang] || I18N['en']).msg_no_permission || 'You do not have permission to access this section.'); return; }
         }
     }
     var txnPanel = document.getElementById('toolsTabTxnPanel');
@@ -17901,7 +17936,7 @@ function navigateToFirstStockSection() {
     const stockOrder = ['transactions', 'summary', 'ledger'];
     if (session && session.role !== 'superadmin') {
         const first = stockOrder.find(s => getSectionAccess(session, s) !== 'none');
-        if (!first) { alert('You do not have permission to access this section.'); return; }
+        if (!first) { alert((I18N[currentLang] || I18N['en']).msg_no_permission || 'You do not have permission to access this section.'); return; }
         navigateToSection(first);
     } else {
         navigateToSection('transactions');
@@ -17913,7 +17948,7 @@ function navigateToFirstFieldOpsSection() {
     const order = ['roundprogress', 'maintprogress', 'chemusage', 'ffbrecord'];
     if (session && session.role !== 'superadmin') {
         const first = order.find(s => getSectionAccess(session, s) !== 'none');
-        if (!first) { alert('You do not have permission to access this section.'); return; }
+        if (!first) { alert((I18N[currentLang] || I18N['en']).msg_no_permission || 'You do not have permission to access this section.'); return; }
         navigateToSection(first);
     } else {
         navigateToSection('roundprogress');
@@ -17925,7 +17960,7 @@ function navigateToFirstReportsSection() {
     const order = ['fertrecord', 'chemrecord', 'plantrecord'];
     if (session && session.role !== 'superadmin') {
         const first = order.find(s => getSectionAccess(session, s) !== 'none');
-        if (!first) { alert('You do not have permission to access this section.'); return; }
+        if (!first) { alert((I18N[currentLang] || I18N['en']).msg_no_permission || 'You do not have permission to access this section.'); return; }
         navigateToSection(first);
     } else {
         navigateToSection('fertrecord');
@@ -17942,7 +17977,7 @@ function navigateToFirstRainfallSection() {
     const order = ['rainfall', 'rainfallreport', 'rainfallsummary'];
     if (session && session.role !== 'superadmin') {
         const first = order.find(s => getSectionAccess(session, s) !== 'none');
-        if (!first) { alert('You do not have permission to access this section.'); return; }
+        if (!first) { alert((I18N[currentLang] || I18N['en']).msg_no_permission || 'You do not have permission to access this section.'); return; }
         navigateToSection(first);
     } else {
         navigateToSection('rainfall');
@@ -17957,7 +17992,7 @@ function navigateToFirstToolsSection() {
         } else if (getSectionAccess(session, 'toolsrecord') !== 'none') {
             navigateToSection('toolsrecord');
         } else {
-            alert('You do not have permission to access this section.');
+            alert((I18N[currentLang] || I18N['en']).msg_no_permission || 'You do not have permission to access this section.');
         }
     } else {
         navigateToSection('tools');
@@ -18565,7 +18600,7 @@ function navigateToSection(target) {
         const _trSession = loadSession();
         if (_trSession && _trSession.role !== 'superadmin') {
             const _trAccess = typeof getSectionAccess === 'function' ? getSectionAccess(_trSession, 'toolsrecord') : 'none';
-            if (_trAccess === 'none') { alert('You do not have permission to access this section.'); return; }
+            if (_trAccess === 'none') { alert((I18N[currentLang] || I18N['en']).msg_no_permission || 'You do not have permission to access this section.'); return; }
         }
         // Navigate directly to the tools section DOM (bypassing its own permission check),
         // since toolsrecord is a tab panel inside the tools page, not a separate page-section.
@@ -18589,7 +18624,7 @@ function navigateToSection(target) {
         if (['useradmin','settings','items','locations','manuring','fieldmaint'].includes(target)) return;
         if (target !== 'home') {
             const access = typeof getSectionAccess === 'function' ? getSectionAccess(session, target) : 'none';
-            if (access === 'none') { alert('You do not have permission to access this section.'); return; }
+            if (access === 'none') { alert((I18N[currentLang] || I18N['en']).msg_no_permission || 'You do not have permission to access this section.'); return; }
         }
     }
     // Toggle home-mode (hides sidebar on home page)

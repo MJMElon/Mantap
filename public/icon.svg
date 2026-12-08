@@ -17,20 +17,22 @@
   <g fill="url(#fruit)" stroke="#5c0d0a" stroke-width="2"><circle cx="352" cy="204" r="6"/><circle cx="344" cy="198" r="6"/><circle cx="360" cy="198" r="6"/><circle cx="340" cy="208" r="6"/><circle cx="364" cy="208" r="6"/><circle cx="346" cy="215" r="6"/><circle cx="358" cy="215" r="6"/><circle cx="352" cy="193" r="6"/><circle cx="342" cy="192" r="6"/><circle cx="362" cy="192" r="6"/><circle cx="352" cy="222" r="6"/><circle cx="338" cy="200" r="6"/><circle cx="366" cy="200" r="6"/><circle cx="392" cy="206" r="6"/><circle cx="384" cy="200" r="6"/><circle cx="400" cy="200" r="6"/><circle cx="380" cy="210" r="6"/><circle cx="404" cy="210" r="6"/><circle cx="386" cy="217" r="6"/><circle cx="398" cy="217" r="6"/><circle cx="392" cy="195" r="6"/><circle cx="382" cy="194" r="6"/><circle cx="402" cy="194" r="6"/><circle cx="392" cy="224" r="6"/><circle cx="378" cy="202" r="6"/><circle cx="406" cy="202" r="6"/></g>
 
   <!-- worker -->
-  <!-- arm from the shoulder up to the fist (outline, then sleeve) -->
-  <path d="M300 344 C 316 318, 322 294, 322 262" fill="none" stroke="#23263a" stroke-width="42" stroke-linecap="round"/>
-  <path d="M300 344 C 316 318, 322 294, 322 262" fill="none" stroke="#3d86d1" stroke-width="32" stroke-linecap="round"/>
+  <!-- raised arm: its outline goes under the shirt, its sleeve over it, so the shoulder is one shape -->
+  <path d="M286 314 C 326 320, 348 300, 326 256" fill="none" stroke="#23263a" stroke-width="42" stroke-linecap="round" stroke-linejoin="round"/>
   <g stroke="#23263a" stroke-width="5" stroke-linejoin="round" stroke-linecap="round">
     <!-- torso: shirt -->
     <path d="M96 392 C 98 338, 120 304, 168 292 L 262 292 C 310 304, 330 338, 332 392 Z" fill="#3d86d1"/>
+  </g>
+  <path d="M286 314 C 326 320, 348 300, 326 256" fill="none" stroke="#3d86d1" stroke-width="32" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- armpit fold -->
+  <path d="M300 336 C 310 338, 320 336, 328 330" fill="none" stroke="#23263a" stroke-width="4" stroke-linecap="round"/>
+  <g stroke="#23263a" stroke-width="5" stroke-linejoin="round" stroke-linecap="round">
     <!-- collar -->
     <path d="M190 292 L 214 322 L 238 292 Z" fill="#2f6fb0"/>
     <!-- vest -->
     <path d="M128 392 C 130 344, 140 314, 168 300 L 192 296 L 202 392 Z" fill="#ff7a1a"/>
     <path d="M300 392 C 298 344, 288 314, 260 300 L 236 296 L 226 392 Z" fill="#ff7a1a"/>
   </g>
-  <path d="M304 318 C 314 308, 318 296, 320 284" fill="none" stroke="#3d86d1" stroke-width="22" stroke-linecap="round"/>
-  <path d="M286 300 C 300 304, 312 300, 318 290" fill="none" stroke="#23263a" stroke-width="4" stroke-linecap="round"/>
   <!-- vest reflective stripes -->
   <g fill="#e8edf2" stroke="#23263a" stroke-width="3">
     <path d="M131 348 L 200 348 L 201 362 L 130 362 Z"/>
@@ -71,7 +73,6 @@
   <g stroke="#23263a" stroke-width="5" stroke-linejoin="round" stroke-linecap="round">
   </g>
   <g stroke="#23263a" stroke-width="5" stroke-linejoin="round" stroke-linecap="round">
-    <path d="M304 250 L 340 250 L 340 268 L 304 268 Z" fill="#2f6fb0"/>
   </g>
   <!-- thumbs-up hand: curled fingers stacked on the side, thumb up -->
   <g transform="translate(320 224) rotate(-6)" stroke="#23263a" stroke-width="4.5" stroke-linejoin="round" stroke-linecap="round" fill="#f6c39b">

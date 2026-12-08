@@ -3,10 +3,8 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { safeNext, signInFromOpispro } from '../lib/auth';
 import { isTextKey, useI18n } from '../lib/i18n';
 
-const isPhone = () => window.matchMedia('(max-width: 767px)').matches;
-
 /** #/opispro?h=…&next=… : back from OPIS PRO. Trades the one-time code for this app's
- *  session, then opens `next` (a path inside Mantap) or the portal / mobile home.
+ *  session, then opens `next` (a path inside Mantap) or the mobile app.
  *  Any failure goes back to the sign-in page with the message. */
 export function OpisproPage() {
   const { t } = useI18n();
@@ -25,9 +23,10 @@ export function OpisproPage() {
       if (!h) { navigate('/m?sso_error=err_opispro_expired', { replace: true }); return; }
       try {
         const p = await signInFromOpispro(h);
-        const fallback = p.mobile && (!p.web || isPhone()) ? '/m/home' : p.web ? '/portal' : '/m/home';
+        // Like the Intranet sign-in: always the mobile app, phone or computer. #/m opens
+        // the home page for the worker account, or for the person as themselves.
         const allowed = next && (next.startsWith('/portal') ? p.web : true);
-        navigate(allowed ? next : fallback, { replace: true });
+        navigate(allowed ? next : '/m', { replace: true });
       } catch (e) {
         const code = e instanceof Error && isTextKey(e.message) ? e.message : 'err_opispro_failed';
         navigate(`/m?sso_error=${code}`, { replace: true });

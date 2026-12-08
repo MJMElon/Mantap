@@ -8,13 +8,15 @@ const MESSAGE_COLUMNS =
 // '*' keeps older databases working (columns added by later migrations are optional).
 const CASE_COLUMNS = `*, messages:machinery_whatsapp_messages(${MESSAGE_COLUMNS})`
 
-export const caseNo = (c) => `#${c.case_no}`
+// A request's record has no number of its own (it shows its request's).
+export const caseNo = (c) => (c?.case_no == null ? "#–" : `#${c.case_no}`)
 
 // ---- case types (worker app + WhatsApp) -----------------------------------------
 export const CASE_TYPES = {
   repair_request: { label: 'Repair request', color: 'red' },
   repair_done: { label: 'Repair done', color: 'amber' },
-  service_request: { label: 'Service request', color: 'blue' }
+  service_request: { label: 'Service request', color: 'blue' },
+  service_done: { label: 'Service done', color: 'green' } // in house service (Mantap app)
 }
 export const caseType = (c) => (CASE_TYPES[c.case_type] ? c.case_type : 'repair_request')
 /** Company id of a case made in the mobile app ('app:<company id>'), else null. */
@@ -51,12 +53,20 @@ export function serviceCheck(machine, smu) {
   return { due, from, to, unit, interval, state: Number(smu) < from ? 'early' : Number(smu) > to ? 'late' : 'ok', gap }
 }
 
-/** How far a service request was from its due reading when sent: { gap, late, unit } or null. */
+/**
+ * How far a service was from its due reading: { gap, unit, early, late } or null.
+ * Early / late = outside the window (50 hr / 500 km). A service request counts
+ * at the reading it was asked at; an in house service at the reading it was
+ * done at. The service done for a request has none of its own: the agent may
+ * come later than asked, so only the request's reading counts.
+ */
 export function serviceGap(c, machine) {
-  if (c.case_type !== 'service_request' || c.smu == null || c.service_due == null) return null
+  if (!['service_request', 'service_done'].includes(c.case_type) || c.smu == null || c.service_due == null) return null
+  if (c.case_type === 'service_done' && c.request_id) return null
   const unit = smuUnit(machine)
+  const w = serviceWindow(unit)
   const gap = Number(c.smu) - Number(c.service_due)
-  return { gap, unit, late: gap > serviceWindow(unit) }
+  return { gap, unit, early: gap < -w, late: gap > w }
 }
 
 const daysSince = (iso) => Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 86400000))
@@ -76,6 +86,7 @@ export function caseStage(c, machine) {
     }
     return { label: c.sent_at ? 'Sent to supplier' : 'Approved', color: 'green', action: 'solve' }
   }
+  if (t === 'service_done') return { label: 'Needs cost', color: 'slate', action: 'cost', waiting: true }
   if (t === 'repair_done') {
     return c.fixed_on || !c.machine_stopped
       ? { label: 'Needs cost', color: 'slate', action: 'cost', waiting: true }
@@ -84,6 +95,21 @@ export function caseStage(c, machine) {
   if (c.sent_at) return { label: 'At workshop', color: 'amber', action: 'solve' }
   const d = daysSince(c.opened_at)
   return { label: d ? `Pending · ${d} day${d === 1 ? '' : 's'}` : 'Pending', color: 'amber', action: 'send', waiting: true }
+}
+
+/** Corrective (repair) or preventive (service) maintenance. */
+export const maintenanceKind = (c) => (['service_request', 'service_done'].includes(caseType(c)) ? 'preventive' : 'corrective')
+/** A request (still to be done) or a record of work done. */
+export const isRequest = (c) => ['repair_request', 'service_request'].includes(caseType(c))
+
+/**
+ * Urgent: a pending repair request marked urgent (worker's Urgent button or the
+ * office), or a pending service request that is late (over 50 hr / 500 km).
+ */
+export function isUrgent(c, machine) {
+  if (c.status !== 'pending') return false
+  if (c.urgent) return true
+  return caseType(c) === 'service_request' && Boolean(serviceGap(c, machine)?.late)
 }
 
 /** Is the machine of this pending case standing still (breakdown)? */
@@ -96,6 +122,13 @@ export function caseSummary(c, machine) {
   const n = (v) => Number(v).toLocaleString('en-MY', { maximumFractionDigits: 1 })
   if (t === 'service_request') {
     const bits = [c.service_interval ? `${n(c.service_interval)} ${unit} service` : 'Service']
+    if (c.smu != null) bits.push(`SMU ${n(c.smu)}`)
+    return bits.join(' · ')
+  }
+  if (t === 'service_done') {
+    // "in house" only for our own people's work; the record of a request's service was done by the supplier
+    const by = c.request_id ? '' : ' · in house'
+    const bits = [c.service_interval ? `${n(c.service_interval)} ${unit} service${by}` : `Service${by}`]
     if (c.smu != null) bits.push(`SMU ${n(c.smu)}`)
     return bits.join(' · ')
   }

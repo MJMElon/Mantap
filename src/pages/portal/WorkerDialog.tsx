@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { useErrorText, useI18n } from '../../lib/i18n';
-import { STOCK_SECTIONS, stockAccess } from '../../lib/modules';
+import { MACHINERY_SECTIONS, STOCK_SECTIONS, stockAccess } from '../../lib/modules';
 import type { Access, Worker } from '../../lib/types';
 import { createWorker, updateWorker } from '../../lib/workers';
-import { toUserId } from './WorkersPage';
+import { toUserId } from './format';
 
 interface Props {
   worker: Worker | null; // null = new worker
@@ -25,7 +25,7 @@ export function WorkerDialog({ worker, estates, onClose, onSaved }: Props) {
   const [password, setPassword] = useState('');
   const [picked, setPicked] = useState<string[]>(worker?.estates ?? []);
   const [access, setAccess] = useState<Record<string, Access>>(() =>
-    Object.fromEntries(STOCK_SECTIONS.map((s) => [s.id, stockAccess(worker?.permissions, s.id)])));
+    Object.fromEntries([...STOCK_SECTIONS, ...MACHINERY_SECTIONS].map((s) => [s.id, stockAccess(worker?.permissions, s.id)])));
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -93,6 +93,19 @@ export function WorkerDialog({ worker, estates, onClose, onSaved }: Props) {
                     <input type="radio" name={`acc_${s.id}`} value={v} checked={access[s.id] === v}
                       onChange={() => setAccess((a) => ({ ...a, [s.id]: v }))} />
                     {' '}{t(v === 'edit' ? 'edit_access' : v)}
+                  </label>
+                ))}
+              </div>
+            ))}
+            <div className="acc-h">🚜 {lang === 'ms' ? 'Jentera' : 'Machinery'}</div>
+            {MACHINERY_SECTIONS.map((s) => (
+              <div key={s.id} className="acc-r">
+                <span>{s.icon} {s.label[lang]}</span>
+                {(['none', 'edit'] as Access[]).map((v) => (
+                  <label key={v}>
+                    <input type="radio" name={`acc_${s.id}`} value={v} checked={access[s.id] === v}
+                      onChange={() => setAccess((a) => ({ ...a, [s.id]: v }))} />
+                    {' '}{v === 'none' ? t('none') : (lang === 'ms' ? 'Boleh guna' : 'Can use')}
                   </label>
                 ))}
               </div>

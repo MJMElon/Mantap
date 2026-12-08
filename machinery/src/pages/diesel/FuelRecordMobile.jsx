@@ -497,7 +497,6 @@ function Review({ company, user, shots, machines, locations, loc, pickLocation, 
           {machines.map((m) => (
             <option key={m.id} value={m.id}>
               {vehicleLabel(m)}
-              {m.machine_type ? ` · ${m.machine_type}` : ''}
             </option>
           ))}
         </select>

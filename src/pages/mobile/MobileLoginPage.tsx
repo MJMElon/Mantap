@@ -39,7 +39,11 @@ export function MobileLoginPage() {
         setError(t('err_not_worker'));
         return;
       }
-      navigate(kind === 'admin' ? '/portal' : '/m/home', { replace: true });
+      if (kind === 'admin') { // the Super Admin opens the mobile app as themselves
+        const me = await portalMe();
+        if (me) previewWorkerFromAdmin(me);
+      }
+      navigate('/m/home', { replace: true });
     } catch (ex) {
       setError(errorText(ex));
     } finally {

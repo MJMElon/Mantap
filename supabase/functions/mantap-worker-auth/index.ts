@@ -68,7 +68,14 @@ Deno.serve(handler(async (req, body) => {
     if (!email) throw new ApiError('err_forbidden', 401);
     const row = await loadWorker(email).catch(() => { throw new ApiError('err_inactive', 403); });
     assertUsable(row);
-    return { worker: toWorkerSession(row) };
+    // The worker's company (MJM Intranet company id) from their location, for Machinery (CMMS 2 mantap-login)
+    let company_id: string | null = null;
+    if (row.estates?.length) {
+      const { data: ec } = await serviceClient().from('port_estate_company').select('estate, company_id').in('estate', row.estates);
+      const hit = row.estates.map((e) => (ec ?? []).find((x: { estate: string; company_id: string | null }) => x.estate === e && x.company_id)).find(Boolean);
+      company_id = (hit as { company_id?: string } | undefined)?.company_id ?? null;
+    }
+    return { worker: toWorkerSession(row), company_id };
   }
 
   throw new ApiError('err_invalid');

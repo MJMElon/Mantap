@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useI18n } from '../../lib/i18n';
-import { supabase } from '../../lib/supabase';
+import { adminSupabase, supabase } from '../../lib/supabase';
 import { cmmsMachinesFor, type CmmsMachine } from '../../lib/cmms';
 import type { WorkerSession } from '../../lib/types';
 import { KIND_ORDER, MachineIcon, machineKind, type MachineKind } from './MachineIcon';
@@ -131,13 +131,16 @@ function RainForm({ worker, company, location, onDone }: { worker: WorkerSession
     if (isNaN(v) || v < 0) return setErr(t('rain_need_mm'));
     if (!location) return setErr(t('no_location'));
     setBusy(true); setErr('');
+    // An Intranet / PORT person (preview) is signed in on the admin client, as the Stock page reads
+    const db = worker.preview ? adminSupabase : supabase;
     try {
-      const { data: ex } = await supabase.from('port_rainfall_txns').select('id').eq('estate', location).eq('date', date).limit(1);
+      const { data: ex, error: exErr } = await db.from('port_rainfall_txns').select('id').eq('estate', location).eq('date', date).limit(1);
+      if (exErr) throw exErr;
       const id = ex && ex[0] ? (ex[0] as { id: number }).id : Date.now();
       const row: Record<string, unknown> = { id, estate: location, date, mm: v };
       if (company) row.company_id = company.id;
       if (!(ex && ex[0])) row.createdAt = today();
-      const { error } = await supabase.from('port_rainfall_txns').upsert(row, { onConflict: 'id' });
+      const { error } = await db.from('port_rainfall_txns').upsert(row, { onConflict: 'id' });
       if (error) throw error;
       try { // this device's copy (with the photo), merged by the Stock page
         const k = 'port_rainfall_txns::' + location;
@@ -146,7 +149,7 @@ function RainForm({ worker, company, location, onDone }: { worker: WorkerSession
         localStorage.setItem(k, JSON.stringify(list));
       } catch { /* storage full: the record is saved on the server */ }
       onDone(t('rain_saved'));
-    } catch (e) { setErr(t('save_failed') + ': ' + (e instanceof Error ? e.message : String(e))); }
+    } catch (e) { setErr(t('save_failed') + ': ' + (e instanceof Error ? e.message : (e as { message?: string })?.message || String(e))); }
     setBusy(false);
   }
   return (
@@ -179,7 +182,7 @@ function MachineryStatus({ worker, company, location, onDone }: { worker: Worker
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   useEffect(() => {
-    if (answer !== 'yes' || machines !== undefined || !company) return;
+    if (answer !== 'yes' || machines !== undefined || (!company && worker.preview)) return;
     cmmsMachinesFor(company, location).then(setMachines).catch(() => setMachines([]));
   }, [answer, machines, company, location]);
   const typeOf = (m: CmmsMachine) => (m.machine_type || '').trim() || 'Other';
@@ -193,7 +196,7 @@ function MachineryStatus({ worker, company, location, onDone }: { worker: Worker
     if (answer === 'yes' && !machine) return setErr(t('breakdown_pick_machine'));
     setBusy(true); setErr('');
     const row = { company_id: company?.id ?? null, estate: location, day: today(), status: answer === 'no' ? 'ok' : 'breakdown', machine_type: answer === 'yes' && machine ? typeOf(machine) : '', machine_id: machine?.id ?? '', machine_name: machine?.name ?? '', updated_by: worker.email || worker.name, updated_at: new Date().toISOString() };
-    const { error } = await supabase.from('mantap_machinery_status').upsert(row, { onConflict: 'estate,day,machine_id' });
+    const { error } = await (worker.preview ? adminSupabase : supabase).from('mantap_machinery_status').upsert(row, { onConflict: 'estate,day,machine_id' });
     setBusy(false);
     if (error) return setErr(/mantap_machinery_status/.test(error.message) ? t('status_sql_missing') : t('save_failed') + ': ' + error.message);
     onDone(answer === 'no' ? t('no_breakdown_saved') : t('breakdown_saved') + ': ' + (machine?.name ?? ''));

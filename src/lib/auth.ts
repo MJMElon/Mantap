@@ -1,6 +1,7 @@
 import { SUPER_ADMIN_EMAIL, WORKER_SESSION_KEY } from './config';
 import { adminSupabase, callFunction, supabase } from './supabase';
 import type { WorkerSession } from './types';
+import { signOutWorkerMachinery } from './cmms';
 
 // ── Worker session (also read by the Stock module) ────────────────────
 export function getWorker(): WorkerSession | null {
@@ -40,6 +41,7 @@ export function updateWorker(patch: Partial<WorkerSession>): WorkerSession | nul
 export async function signOutWorker() {
   localStorage.removeItem(WORKER_SESSION_KEY);
   sessionStorage.removeItem('opp_active_section');
+  await signOutWorkerMachinery();
   await supabase.auth.signOut({ scope: 'local' }).catch(() => {});
 }
 

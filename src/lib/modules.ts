@@ -10,6 +10,15 @@ export const STOCK_SECTIONS: { id: string; icon: string; label: Record<Lang, str
   { id: 'tools_mobile_cat', icon: '🔧', label: { en: 'Peralatan (Tools)', ms: 'Peralatan' } },
 ];
 
+/** Machinery switches for worker logins (MANTAP User Setting). Off unless turned on. Data is in CMMS 2. */
+export const MACHINERY_SECTIONS: { id: string; icon: string; label: Record<Lang, string> }[] = [
+  { id: 'mach_daily', icon: '📋', label: { en: 'Daily Status Update', ms: 'Status Harian Jentera' } },
+  { id: 'mach_diesel', icon: '⛽', label: { en: 'Diesel Record', ms: 'Rekod Diesel' } },
+  { id: 'mach_repair', icon: '🛠️', label: { en: 'Maintenance Request', ms: 'Permohonan Servis & Baiki' } },
+];
+/** Is this Machinery switch on for the worker? */
+export const machineryOn = (perms: Record<string, unknown> | undefined, id: string) => stockAccess(perms, id) !== 'none';
+
 const STOCK_DEFAULTS: Record<string, Access> = {
   estate_baja: 'edit', estate_racun: 'edit', estate_anak: 'edit',
   mobile_rainfall: 'edit', tools_mobile_cat: 'edit',
@@ -60,8 +69,9 @@ export const MODULES: PortalModule[] = [
     desc: { en: 'Diesel record, repair and service requests', ms: 'Rekod diesel, baiki dan servis mesin' },
     // Worker CMMS phone screens (machinery/ in this repo); data and sign-in are CMMS 2's.
     href: `${import.meta.env.BASE_URL}machinery/#/app`,
-    // Intranet people (they sign in to CMMS 2 through the Intranet), and anyone signed in to CMMS 2 on this phone.
-    allowed: (w) => !!w.preview || hasMachinerySignIn(),
+    // Intranet people (they sign in to CMMS 2 through the Intranet); worker logins with Diesel Record or
+    // Maintenance Request turned on in MANTAP User Setting (signed in to CMMS 2 by mantap-login).
+    allowed: (w) => !!w.preview || ((machineryOn(w.permissions, 'mach_diesel') || machineryOn(w.permissions, 'mach_repair')) && hasMachinerySignIn()),
   },
 ];
 

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Spinner } from '../../components/ui.jsx'
 import { IconBack, IconCamera, IconCheck, IconMic, IconWarning } from '../../components/icons.jsx'
-import { PROBLEMS, caseNo, caseType, serviceCheck, smuUnit } from '../../lib/cases.js'
+import { CASE_TYPES, PROBLEMS, caseNo, caseType, serviceCheck, smuUnit } from '../../lib/cases.js'
 import { readMeterPhoto } from '../../lib/ocr.js'
 import { getMyCase, lastSmu, listMachines, removeCaseFile, submitCase, uploadCaseFile, useCmmsAccess } from '../../lib/cmms.js'
 import { listLocations } from '../../lib/companies.js'
@@ -10,6 +10,7 @@ import { useCompany } from '../../lib/CompanyContext.jsx'
 import { useAuth } from '../../auth/AuthContext.jsx'
 import { day, today } from '../../lib/format.js'
 import { useT } from '../worker/prefs.jsx'
+import { isNoSignal, queueCase } from '../../lib/offline.js'
 
 // Machine Service & Maintenance in Worker CMMS (/app/repair/:kind), for site workers.
 // The module's screen (/app/service) has two buttons:
@@ -109,6 +110,23 @@ export default function RepairMobile() {
 
   if (requestId && (!request || request.status !== 'pending'))
     return <Notice title={t('Request closed')} body={t('This request is already done or closed. Nothing more to record.')} />
+
+  if (sent?.queued)
+    return (
+      <div className="mx-auto max-w-md space-y-5 text-center">
+        <div className="rounded-3xl bg-amber-50 p-8">
+          <span className="mx-auto flex h-20 w-20 items-center justify-center rounded-full bg-amber-500 text-white">
+            <IconCheck width={44} height={44} />
+          </span>
+          <p className="mt-4 text-2xl font-bold text-amber-900">{t('Saved on this phone')}</p>
+          <p className="mt-1 text-lg text-amber-900">{sent.machine_name}</p>
+          <p className="mt-2 text-sm text-amber-800">{t('No signal. It is sent by itself when the signal is back — keep the app installed.')}</p>
+        </div>
+        <button onClick={() => navigate('/app/service')} className="min-h-16 w-full rounded-2xl bg-brand px-4 py-3 text-lg font-bold leading-tight text-white active:bg-brand-dark">
+          {t('Back to Machine Service & Maintenance')}
+        </button>
+      </div>
+    )
 
   if (sent)
     return (
@@ -324,8 +342,11 @@ function useLastSmu(machineId) {
   return last
 }
 
-/** Uploads the picked files, sends the case; on failure removes what was uploaded. */
-function useSend(company, user, onSent) {
+/**
+ * Uploads the picked files, sends the case; on failure removes what was uploaded.
+ * With no signal the case is kept on this phone (files too) and sent by itself later.
+ */
+function useSend(company, user, onSent, machines) {
   const t = useT()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -333,7 +354,15 @@ function useSend(company, user, onSent) {
     setBusy(true)
     setError('')
     const paths = []
+    const machineName = machines?.find((m) => m.id === data.machine_id)?.name || ''
+    const keep = async () => {
+      const done = Object.fromEntries(paths.map((path, i) => ['file:' + i, path]))
+      const rest = Object.fromEntries(files.map((f, i) => [i, f]).filter(([i]) => !paths[i]).map(([i, f]) => ['f' + i, f.file]))
+      await queueCase(`${t(CASE_TYPES[type]?.label || type)} · ${machineName}`, { companyId: company.id, userId: user.id, type, data, kinds: files.map((f) => f.kind) }, rest, done)
+      onSent({ queued: true, machine_name: machineName, status: type.endsWith('_done') ? 'solved' : 'pending', request_id: data.request_id || null })
+    }
     try {
+      if (navigator.onLine === false) return await keep()
       const attachments = []
       for (const f of files) {
         const path = await uploadCaseFile(company.id, user.id, f.file)
@@ -342,6 +371,13 @@ function useSend(company, user, onSent) {
       }
       onSent(await submitCase(company.id, type, { ...data, attachments }))
     } catch (e) {
+      if (await isNoSignal(e)) {
+        try {
+          return await keep()
+        } catch {
+          /* could not keep it on the phone: show the error */
+        }
+      }
       paths.forEach(removeCaseFile)
       setError(e.message || t('Could not send. Please try again.'))
       setBusy(false)
@@ -374,7 +410,7 @@ function RequestForm({ company, user, machines, allMachines, locations, loc, pic
   const [sections, setSections] = useState([]) // Repair ticks: the problem (request) or the Maintenance Section (in house)
   const [files, setFiles] = useState([])
   const [voice, setVoice] = useState(null) // { file, url, kind: 'voice' }
-  const { busy, error, setError, send } = useSend(company, user, onSent)
+  const { busy, error, setError, send } = useSend(company, user, onSent, allMachines)
   const machine = allMachines.find((m) => m.id === machineId)
   const unit = smuUnit(machine)
   const last = useLastSmu(machineId)

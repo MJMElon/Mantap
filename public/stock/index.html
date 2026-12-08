@@ -20870,9 +20870,16 @@ function ffbDeleteRow(y,m){ffbClearField(y,m,'ffb_mt');}
 </nav>
 
 <script>
+// One offline worker for all of Mantap (/Mantap/sw.js): this page, the app and Machinery open with no signal.
+// The old Stock-only worker is removed.
 if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('./sw.js')
-        .catch(function(err) { console.warn('[SW] Registration failed:', err); });
+    navigator.serviceWorker.getRegistrations().then(function(regs) {
+        regs.forEach(function(r) { if (/\/stock\/$/.test(r.scope)) r.unregister(); });
+    }).catch(function() {});
+    window.addEventListener('load', function() {
+        navigator.serviceWorker.register('../sw.js', { scope: '../' })
+            .catch(function(err) { console.warn('[SW] Registration failed:', err); });
+    });
 }
 </script>
 </body>

@@ -6,6 +6,12 @@ import { HashRouter } from 'react-router-dom'
 import App from './App.jsx'
 import './index.css'
 import { AuthProvider } from './auth/AuthContext.jsx'
+import { registerOfflineWorker } from '../../src/lib/outbox.ts'
+import { startMachineryOutbox } from './lib/offline.js'
+
+// Opens with no signal (last data kept on the phone); forms saved offline are sent when the signal is back
+registerOfflineWorker()
+startMachineryOutbox()
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>

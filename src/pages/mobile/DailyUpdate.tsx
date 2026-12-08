@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useI18n } from '../../lib/i18n';
-import { adminSupabase, supabase } from '../../lib/supabase';
+import { isNoSignal, keepRainLocally, queueRain, queueStatus, sendRain, sendStatus } from '../../lib/mantapOffline';
 import { cmmsMachinesFor, type CmmsMachine } from '../../lib/cmms';
 import type { WorkerSession } from '../../lib/types';
 import { KIND_ORDER, MachineIcon, machineKind, type MachineKind } from './MachineIcon';
@@ -131,25 +131,26 @@ function RainForm({ worker, company, location, onDone }: { worker: WorkerSession
     if (isNaN(v) || v < 0) return setErr(t('rain_need_mm'));
     if (!location) return setErr(t('no_location'));
     setBusy(true); setErr('');
-    // An Intranet / PORT person (preview) is signed in on the admin client, as the Stock page reads
-    const db = worker.preview ? adminSupabase : supabase;
+    const job = { preview: Boolean(worker.preview), location, date, mm: v, companyId: company?.id ?? null };
+    // No signal: kept on this phone and sent by itself later (the Stock page shows this phone's copy meanwhile)
+    const keep = async () => {
+      keepRainLocally(location, { id: Date.now(), estate: location, date, mm: v, ...(company ? { company_id: company.id } : {}), createdAt: today() }, photo || null);
+      await queueRain(`${t('rainfall_short')} · ${date} · ${v} mm`, job);
+      onDone(t('saved_offline'));
+    };
     try {
-      const { data: ex, error: exErr } = await db.from('port_rainfall_txns').select('id').eq('estate', location).eq('date', date).limit(1);
-      if (exErr) throw exErr;
-      const id = ex && ex[0] ? (ex[0] as { id: number }).id : Date.now();
-      const row: Record<string, unknown> = { id, estate: location, date, mm: v };
-      if (company) row.company_id = company.id;
-      if (!(ex && ex[0])) row.createdAt = today();
-      const { error } = await db.from('port_rainfall_txns').upsert(row, { onConflict: 'id' });
-      if (error) throw error;
-      try { // this device's copy (with the photo), merged by the Stock page
-        const k = 'port_rainfall_txns::' + location;
-        const list = (JSON.parse(localStorage.getItem(k) || '[]') as Record<string, unknown>[]).filter((r) => String(r.id) !== String(id) && r.date !== date);
-        list.push({ ...row, picture: photo || null });
-        localStorage.setItem(k, JSON.stringify(list));
-      } catch { /* storage full: the record is saved on the server */ }
-      onDone(t('rain_saved'));
-    } catch (e) { setErr(t('save_failed') + ': ' + (e instanceof Error ? e.message : (e as { message?: string })?.message || String(e))); }
+      if (navigator.onLine === false) await keep();
+      else {
+        const row = await sendRain(job);
+        keepRainLocally(location, row, photo || null);
+        onDone(t('rain_saved'));
+      }
+    } catch (e) {
+      if (await isNoSignal(e)) {
+        try { await keep(); setBusy(false); return; } catch { /* show the error */ }
+      }
+      setErr(t('save_failed') + ': ' + (e instanceof Error ? e.message : (e as { message?: string })?.message || String(e)));
+    }
     setBusy(false);
   }
   return (
@@ -196,10 +197,23 @@ function MachineryStatus({ worker, company, location, onDone }: { worker: Worker
     if (answer === 'yes' && !machine) return setErr(t('breakdown_pick_machine'));
     setBusy(true); setErr('');
     const row = { company_id: company?.id ?? null, estate: location, day: today(), status: answer === 'no' ? 'ok' : 'breakdown', machine_type: answer === 'yes' && machine ? typeOf(machine) : '', machine_id: machine?.id ?? '', machine_name: machine?.name ?? '', updated_by: worker.email || worker.name, updated_at: new Date().toISOString() };
-    const { error } = await (worker.preview ? adminSupabase : supabase).from('mantap_machinery_status').upsert(row, { onConflict: 'estate,day,machine_id' });
+    const job = { preview: Boolean(worker.preview), row };
+    const ok = answer === 'no' ? t('no_breakdown_saved') : t('breakdown_saved') + ': ' + (machine?.name ?? '');
+    const keep = async () => {
+      await queueStatus(`${t('machinery_status_short')} · ${answer === 'no' ? t('no') : machine?.name ?? ''}`, job);
+      onDone(t('saved_offline'));
+    };
+    try {
+      if (navigator.onLine === false) await keep();
+      else { await sendStatus(job); onDone(ok); }
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      if (await isNoSignal(e)) {
+        try { await keep(); setBusy(false); return; } catch { /* show the error */ }
+      }
+      setErr(/mantap_machinery_status/.test(msg) ? t('status_sql_missing') : t('save_failed') + ': ' + msg);
+    }
     setBusy(false);
-    if (error) return setErr(/mantap_machinery_status/.test(error.message) ? t('status_sql_missing') : t('save_failed') + ': ' + error.message);
-    onDone(answer === 'no' ? t('no_breakdown_saved') : t('breakdown_saved') + ': ' + (machine?.name ?? ''));
   }
   const base = import.meta.env.BASE_URL;
   return (

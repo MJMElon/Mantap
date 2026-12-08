@@ -6,6 +6,7 @@ import { useI18n } from '../../lib/i18n';
 import { MODULES, machineryOn } from '../../lib/modules';
 import { syncWorkerMachinery } from '../../lib/cmms';
 import { DailyUpdate } from './DailyUpdate';
+import { OfflineBar } from './OfflineBar';
 
 /** MANTAP mobile home: the module buttons. The ☰ menu has two dropdowns to pick
  *  the company and the location; the profile circle shows the worker profile and sign out. */
@@ -123,6 +124,7 @@ export function MobileHomePage() {
           </div>
         </div>
       </header>
+      <OfflineBar />
       <main className="worker-wrap">
         <p className="hello">{t('welcome')}</p>
         <h1 className="name" id="who">{worker.name}</h1>

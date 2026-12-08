@@ -6,7 +6,8 @@ import { createClient } from '@supabase/supabase-js'
 // the PORT project Mantap's own VITE_SUPABASE_* point at. The anon key is public.
 // Same storageKey as CMMS 2: both sites are on mjmelon.github.io, so a sign-in in
 // one is a sign-in in the other.
-const url = 'https://qcvbzzdbbqmnrljfnxjp.supabase.co'
+export const SUPABASE_URL = 'https://qcvbzzdbbqmnrljfnxjp.supabase.co'
+const url = SUPABASE_URL
 const anonKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InFjdmJ6emRiYnFtbnJsamZueGpwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzg1NDM0ODQsImV4cCI6MjA5NDExOTQ4NH0.PyNPxA_KR9LZ-QzYa5OuGTSYHTjvtG9Fm9ErxXtv-jM'
 
 export const supabaseEnabled = Boolean(url && anonKey)

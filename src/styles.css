@@ -222,3 +222,11 @@ dialog::backdrop { background: rgba(15,23,42,.45); }
 .linkish { border: 0; background: transparent; padding: 0; font: inherit; font-weight: 700; color: #2b6fb5; cursor: pointer; }
 .muted.small { font-size: 13px; color: var(--muted); margin: 0; } .muted.small a { color: #2b6fb5; font-weight: 600; }
 .toast-m { position: fixed; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 60; background: #0f172a; color: #fff; padding: 10px 16px; border-radius: 12px; font-size: 14px; max-width: calc(100vw - 32px); box-shadow: 0 8px 24px rgba(15,23,42,.3); }
+
+/* No signal / Daily Updates waiting to be sent (mobile home) */
+.offline-bar { background: #fffbeb; border-bottom: 1px solid #fde68a; color: #78350f; font-size: 13px; padding: 8px 16px; }
+.offline-bar p { margin: 2px 0; }
+.offline-bar .small { font-size: 12px; }
+.offline-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.offline-row .btn { padding: 4px 12px; font-size: 13px; }
+.offline-refused { background: #fef2f2; color: #991b1b; border-radius: 10px; padding: 6px 8px; margin-top: 4px; }

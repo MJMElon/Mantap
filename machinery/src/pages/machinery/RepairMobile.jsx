@@ -225,7 +225,7 @@ function MachinePick({ machines, locations, loc, pickLocation, value, onChange }
         <option value="">{t('Choose…')}</option>
         {machines.map((m) => (
           <option key={m.id} value={m.id}>
-            {[m.name, m.reg_no && m.reg_no.trim().toUpperCase() !== m.name.trim().toUpperCase() ? m.reg_no : null, m.machine_type || [m.brand, m.model].filter(Boolean).join(' ')].filter(Boolean).join(' · ')}
+            {[m.name, m.reg_no && m.reg_no.trim().toUpperCase() !== m.name.trim().toUpperCase() ? m.reg_no : null].filter(Boolean).join(' · ')}
           </option>
         ))}
       </select>

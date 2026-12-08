@@ -268,10 +268,54 @@ export function WorkerHome() {
   if (!w.current) return <Notice title={t('No company')} body={t('No company is set up for this app yet. Ask the office.')} />
   return (
     <div className="mx-auto max-w-md space-y-4">
+      <PendingRequests pending={pending} />
       <div className="grid grid-cols-2 gap-3 pt-2">
         <ModuleTile tone="green" Icon={IconFuel} title={t('Diesel Usage Record')} disabled={!w.canFuel} note={t('No access')} onClick={() => navigate('/app/fuel')} />
         <ModuleTile tone="blue" Icon={IconWrench} title={t('Machine Service & Maintenance')} disabled={!w.canService} note={t('No access')} badge={pending.length} onClick={() => navigate('/app/service')} />
       </div>
+    </div>
+  )
+}
+
+// Requests still pending: a reminder on the Machinery start screen, each with
+// HQ's newest update; tap one for its status and to record the work done.
+function PendingRequests({ pending }) {
+  const t = useT()
+  const navigate = useNavigate()
+  const latest = useLatestUpdates(pending)
+  if (!pending.length) return null
+  return (
+    <div className="rounded-2xl border-2 border-amber-300 bg-amber-50 p-3">
+      <p className="mb-2 flex items-center gap-2 text-base font-bold text-amber-900">
+        <span className="flex h-7 min-w-7 items-center justify-center rounded-full bg-amber-500 px-2 text-sm text-white">{pending.length}</span>
+        {t('Pending requests')}
+      </p>
+      <ul className="space-y-2">
+        {pending.map((c) => {
+          const s = myStatus(c)
+          return (
+            <li key={c.id}>
+              <button onClick={() => navigate(`/app/request/${c.id}`)} className="block w-full rounded-xl bg-white p-3 text-left shadow-sm ring-1 ring-amber-200 active:bg-amber-100">
+              <span className="flex items-center justify-between gap-3">
+                <span className="min-w-0">
+                  <span className="block truncate text-base font-bold text-slate-900">
+                    {c.urgent && <span className="mr-1.5 rounded bg-red-600 px-1.5 py-0.5 text-xs font-bold text-white">{t('Urgent')}</span>}
+                    {caseNo(c)} · {c.machine_name || t('Machine')}
+                  </span>
+                  <span className="block truncate text-sm text-slate-600">
+                    {c.case_type === 'service_request' ? t('Service request') : t('Repair request')} · {shortDay(c.opened_at)}
+                  </span>
+                </span>
+                <Badge color={s.color} className="shrink-0 px-2.5 py-1 text-[13px] font-semibold">
+                  {t(s.label)}
+                </Badge>
+              </span>
+              <LatestUpdate a={latest.get(c.id)} />
+              </button>
+            </li>
+          )
+        })}
+      </ul>
     </div>
   )
 }
@@ -388,12 +432,10 @@ export function WorkerService() {
     setMachines(m)
     setMine(c)
   }, [current, user])
-  const pending = usePendingRequests(w.canService ? current : null, user)
   useEffect(() => {
     load()
   }, [load])
   const machineById = useMemo(() => new Map(machines.map((m) => [m.id, m])), [machines])
-  const latest = useLatestUpdates(pending)
   // A request and the service / repair recorded for it are one case: show the
   // request once, with the record's details under it.
   const { rows, doneFor } = useMemo(() => {
@@ -415,42 +457,6 @@ export function WorkerService() {
         />
       ) : (
         <>
-          {/* Requests still pending: a reminder at the top; tap one for its status and to record the work done */}
-          {pending.length > 0 && (
-            <div className="rounded-2xl border-2 border-amber-300 bg-amber-50 p-3">
-              <p className="mb-2 flex items-center gap-2 text-base font-bold text-amber-900">
-                <span className="flex h-7 min-w-7 items-center justify-center rounded-full bg-amber-500 px-2 text-sm text-white">{pending.length}</span>
-                {t('Pending requests')}
-              </p>
-              <ul className="space-y-2">
-                {pending.map((c) => {
-                  const s = myStatus(c)
-                  return (
-                    <li key={c.id}>
-                      <button onClick={() => navigate(`/app/request/${c.id}`)} className="block w-full rounded-xl bg-white p-3 text-left shadow-sm ring-1 ring-amber-200 active:bg-amber-100">
-                      <span className="flex items-center justify-between gap-3">
-                        <span className="min-w-0">
-                          <span className="block truncate text-base font-bold text-slate-900">
-                            {c.urgent && <span className="mr-1.5 rounded bg-red-600 px-1.5 py-0.5 text-xs font-bold text-white">{t('Urgent')}</span>}
-                            {caseNo(c)} · {c.machine_name || t('Machine')}
-                          </span>
-                          <span className="block truncate text-sm text-slate-600">
-                            {c.case_type === 'service_request' ? t('Service request') : t('Repair request')} · {shortDay(c.opened_at)}
-                          </span>
-                        </span>
-                        <Badge color={s.color} className="shrink-0 px-2.5 py-1 text-[13px] font-semibold">
-                          {t(s.label)}
-                        </Badge>
-                      </span>
-                      <LatestUpdate a={latest.get(c.id)} />
-                      </button>
-                    </li>
-                  )
-                })}
-              </ul>
-            </div>
-          )}
-
           <p className="pt-1 text-base font-semibold text-slate-700">{t('What do you want to record?')}</p>
           <Choice tone="blue" Icon={IconWarning} title={t('Request service & repair')} sub={t('Service when due · repair when the machine has a problem')} onClick={() => navigate('/app/repair/request')} />
           <Choice tone="amber" Icon={IconWrench} title={t('In house service & repair')} sub={t('Done by our own people')} onClick={() => navigate('/app/repair/inhouse')} />

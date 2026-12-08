@@ -126,6 +126,23 @@ export async function getPortalUser(email: string): Promise<PortalUser | null> {
   return (data as PortalUser) ?? null;
 }
 
+/** What the app receives after a single sign-in (MJM Intranet or OPIS PRO): a session,
+ *  the portal access flags, and the linked worker row for the mobile app (if any). */
+export async function portalSignIn(portal: PortalUser, name: string, meta: Record<string, unknown>) {
+  const email = portal.email;
+  let worker = null;
+  if (portal.mobile_access) {
+    const { data } = await serviceClient().from(USERS_TABLE).select('*').eq('email', email).maybeSingle();
+    if (data && (data as UserRow).status !== 'inactive') worker = toWorkerSession(data as UserRow);
+  }
+  const session = await issueSession(email, { name, ...meta });
+  return {
+    session,
+    portal: { email, name, web: portal.web_access, mobile: portal.mobile_access && !!worker },
+    worker,
+  };
+}
+
 /** The worker session shape the Stock module expects (no password hash). */
 export function toWorkerSession(row: UserRow) {
   return {

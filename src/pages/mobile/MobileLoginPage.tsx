@@ -1,14 +1,14 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { getWorker, portalMe, previewWorkerFromAdmin, signIn, signOutAdmin } from '../../lib/auth';
-import { INTRANET_URL } from '../../lib/config';
+import { OPISPRO_START_URL } from '../../lib/config';
 import { isTextKey, textIn, type TextKey } from '../../lib/i18n';
 
 // The sign-in page is always in Bahasa Melayu, with no language switch
 const t = (k: TextKey) => textIn('ms', k);
 const errorText = (e: unknown) => { const code = e instanceof Error ? e.message : ''; return t(isTextKey(code) ? code : 'err_network'); };
 
-/** Mobile sign-in (workers with User ID + password, or through MJM Intranet). Also shown inside the web portal's Mobile View. */
+/** Mobile sign-in: workers with User ID + password, or Sign in with OPIS PRO. Also shown inside the web portal's Mobile View. */
 export function MobileLoginPage() {
   const navigate = useNavigate();
   const [params] = useSearchParams();
@@ -18,7 +18,9 @@ export function MobileLoginPage() {
   const [userId, setUserId] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState(params.has('inactive') ? t('err_inactive') : '');
+  // Back from OPIS PRO with a problem (#/m?sso_error=err_opispro_…)
+  const ssoError = params.get('sso_error') ?? '';
+  const [error, setError] = useState(params.has('inactive') ? t('err_inactive') : isTextKey(ssoError) ? t(ssoError) : '');
 
   useEffect(() => {
     if (getWorker()) { navigate('/m/home', { replace: true }); return; }
@@ -65,7 +67,7 @@ export function MobileLoginPage() {
             {busy ? t('signing_in') : t('sign_in')}
           </button>
           <p className="err" id="loginErr">{error}</p>
-          {!isDemo && <a className="btn intranet" href={`${INTRANET_URL}?gw_open=mantap`}>{t('sign_in_intranet')}</a>}
+          {!isDemo && <a className="btn intranet" href={OPISPRO_START_URL}>{t('sign_in_opispro')}</a>}
         </form>
       </main>
     </div>

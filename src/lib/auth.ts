@@ -102,13 +102,30 @@ export function takeIntranetToken(): string | null {
 
 /** Redeems the Intranet token. Web access → admin session; mobile access → worker session. */
 export async function signInFromIntranet(token: string): Promise<SsoResult['portal']> {
-  const r = await callFunction<SsoResult>(supabase, 'mantap-sso', { token });
+  return applySso(await callFunction<SsoResult>(supabase, 'mantap-sso', { token }));
+}
+
+/** Stores a single sign-in result (Intranet or OPIS PRO). */
+async function applySso(r: SsoResult): Promise<SsoResult['portal']> {
   if (r.portal.web) await adminSupabase.auth.setSession(r.session);
   if (r.portal.mobile && r.worker) {
     await supabase.auth.setSession(r.session);
     setWorker(r.worker, getWorker());
   }
   return r.portal;
+}
+
+// ── Sign in with OPIS PRO (#/opispro?h=…) ────────────────────────────
+/** Only a path inside this app, so the sign-in can't send anyone to another site. */
+export function safeNext(next: string | null): string {
+  const s = (next ?? '').trim();
+  if (!s || s.length > 200 || s.includes('//') || s.includes('\\')) return '';
+  return /^\/(m|portal)(\/[A-Za-z0-9_\-/]*)?(\?[A-Za-z0-9_\-=&]*)?$/.test(s) ? s : '';
+}
+
+/** Trades the one-time code from the mantap-opispro callback for this app's session. */
+export async function signInFromOpispro(h: string): Promise<SsoResult['portal']> {
+  return applySso(await callFunction<SsoResult>(supabase, 'mantap-opispro', { action: 'redeem', h }));
 }
 
 // ── Arriving from Plantation Operation (PORT) ────────────────────────

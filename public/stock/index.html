@@ -1214,7 +1214,7 @@
 <script>
 // APP_BUILD is checked by the auto-refresh guard below.
 // Bump this string whenever code is deployed to force stale cached pages to reload.
-var APP_BUILD = '20261208-125';
+var APP_BUILD = '20261208-126';
 (function () {
     var _vr = window.location.search.indexOf('_vr') !== -1;
     // Legacy guard: very old cached pages have no APP_BUILD at all.
@@ -11303,14 +11303,15 @@ function updateTxnRowTotal() {
     var pkgUnit   = item && item.packageUnit;
     var qtyPerPkg = item && parseFloat(item.qtyPerUnit);
     var dispQty, dispUnit;
-    if (pkgUnit && qtyPerPkg > 0) {
+    // Mantap: follows the item's Default Input Unit (Package → MT / bags, else the base unit)
+    if (pkgUnit && qtyPerPkg > 0 && item.defaultQtyUnit === 'package') {
         dispQty  = parseFloat((baseTotal / qtyPerPkg).toFixed(2));
         dispUnit = pkgUnit;
     } else {
         dispQty  = parseFloat(baseTotal.toFixed(2));
         dispUnit = (item && (item.baseUnit || item.unit)) || '—';
     }
-    valEl.textContent = dispQty + ' ' + dispUnit;
+    valEl.textContent = dispQty.toLocaleString('en-US', { maximumFractionDigits: 2 }) + ' ' + dispUnit;
     totalEl.style.display = 'flex';
 }
 

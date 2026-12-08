@@ -4859,6 +4859,39 @@ const _mtpAuthKey = (function () {
 })();
 const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, _mtpAuthKey ? { auth: { storageKey: _mtpAuthKey } } : {});
 
+// Mantap: stay signed in. Trades this phone's device key (saved at sign-in on the Mantap
+// home page) for a new session, stored where the Mantap home page keeps it.
+// 'ok' | 'ended' (must sign in again) | 'offline' (try later; stay as is).
+async function mantapResume() {
+    var device = null;
+    try { device = localStorage.getItem('mantap_device'); } catch (e) {}
+    if (!device) return 'offline';
+    try {
+        var res = await fetch(SUPABASE_URL + '/functions/v1/mantap-worker-auth', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', apikey: SUPABASE_PUBLISHABLE_KEY, Authorization: 'Bearer ' + SUPABASE_PUBLISHABLE_KEY },
+            body: JSON.stringify({ action: 'resume', device: device }),
+        });
+        if (res.status === 401 || res.status === 403) return 'ended';
+        if (!res.ok) return 'offline';
+        var r = await res.json();
+        var keys = [];
+        if (r.portal) { if (r.portal.web) keys.push('mantap-admin-auth'); if (r.portal.mobile && r.worker) keys.push(''); }
+        else if (r.worker) keys.push('');
+        for (var i = 0; i < keys.length; i++) {
+            var c = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, { auth: Object.assign({ autoRefreshToken: false }, keys[i] ? { storageKey: keys[i] } : {}) });
+            await c.auth.setSession(r.session);
+        }
+        if (keys.indexOf('') >= 0 && r.worker) {
+            var prev = null;
+            try { prev = JSON.parse(localStorage.getItem('opp_auth_session') || 'null'); } catch (e) {}
+            var est = prev && prev.estate && (r.worker.estates || []).indexOf(prev.estate) >= 0 ? prev.estate : ((r.worker.estates || [])[0] || '');
+            localStorage.setItem('opp_auth_session', JSON.stringify(Object.assign({}, r.worker, { estate: est })));
+        }
+        return 'ok';
+    } catch (e) { return 'offline'; }
+}
+
 /* Authentication is now handled by Supabase Auth (supabase.auth.signInWithPassword).
    Passwords are never stored in port_users — that table holds only profile data. */
 
@@ -13609,6 +13642,15 @@ document.addEventListener('DOMContentLoaded', async () => {
     //   - If localSession exists: silently sync permissions; re-apply nav if anything changed
     try {
         const { data: { session: authSession } } = await supabaseClient.auth.getSession();
+        // Mantap: the sign-in ran out on this phone → sign in again with its device key
+        // (people stay signed in until they press Sign out), then reload once.
+        if (!authSession && localSession && !sessionStorage.getItem('mtp_resumed')) {
+            const _r = await mantapResume();
+            if (_r === 'ok') { sessionStorage.setItem('mtp_resumed', '1'); location.reload(); return; }
+            if (_r === 'ended') { location.replace('../#/m/home'); return; } // the home page signs them out
+        } else if (authSession) {
+            sessionStorage.removeItem('mtp_resumed');
+        }
         if (authSession && authSession.user) {
             const email = authSession.user.email;
 

@@ -37,6 +37,18 @@ create table if not exists public.mantap_opispro_handoffs (
 alter table public.mantap_opispro_handoffs enable row level security;
 revoke all on public.mantap_opispro_handoffs from anon, authenticated;
 
+-- Stay signed in: device keys (only the hash), deleted at Sign out
+create table if not exists public.mantap_device_tokens (
+  token_hash text primary key,
+  email text not null,
+  kind text not null check (kind in ('worker', 'portal')),
+  created_at timestamptz not null default now(),
+  last_used_at timestamptz not null default now()
+);
+create index if not exists mantap_device_tokens_email_idx on public.mantap_device_tokens (email);
+alter table public.mantap_device_tokens enable row level security;
+revoke all on public.mantap_device_tokens from anon, authenticated;
+
 -- First Worker Portal web admin: change to your MJM Intranet email and name
 insert into public.mantap_portal_users (email, name, web_access)
 values ('coco.lau@puigroups.com', 'Coco Lau', true)

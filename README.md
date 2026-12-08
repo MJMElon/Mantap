@@ -107,6 +107,17 @@ npm run build        # type-check + production build into dist/
 4. In MJM Intranet, open the Mantap module for the people who should see the
    icon. What they can do inside Mantap is set on Mantap's **User Access** page.
 
+## Staying signed in
+
+Once signed in (User ID + password, MJM Intranet or OPIS PRO), a phone stays
+signed in until the person presses **Sign out**. Each sign-in gives the phone a
+device key (table `mantap_device_tokens`, only its hash). When the phone's
+Supabase session runs out, the Mantap home page and the Stock page trade the key
+for a new session (`mantap-worker-auth` → `resume`). The server checks the person
+every time: a deactivated worker, or someone removed from User Setting, is signed
+out, and their keys stop working. Being offline never signs anyone out.
+Setup: run `supabase/migrations/20261208120000_mantap_device_tokens.sql` once.
+
 ## Sign in with OPIS PRO
 
 The **Sign in with OPIS PRO** button on the mobile sign-in page (`#/m`) uses

@@ -38,6 +38,64 @@ export function updateWorker(patch: Partial<WorkerSession>): WorkerSession | nul
   localStorage.setItem(WORKER_SESSION_KEY, JSON.stringify(n));
   return n;
 }
+// ── Stay signed in ────────────────────────────────────────────────────
+// Each sign-in gives this phone a device key. When the Supabase session runs out
+// (a phone left for weeks, or Stock and this page refreshing it at the same time),
+// resumeSession() trades the key for a new session, so people stay signed in until
+// they press Sign out. The server still checks them each time: a deactivated
+// worker, or someone removed from User Setting, is signed out.
+const DEVICE_KEY = 'mantap_device';
+const getDevice = () => { try { return localStorage.getItem(DEVICE_KEY); } catch { return null; } };
+function setDevice(d: string | undefined) { if (d) try { localStorage.setItem(DEVICE_KEY, d); } catch { /* private mode */ } }
+
+/** Codes that mean "this person may no longer be signed in" (anything else: try again later). */
+const ENDED = ['err_session_ended', 'err_inactive', 'err_no_portal_access', 'err_not_worker'];
+
+type ResumeResult = { session: SsoResult['session']; worker: WorkerSession | null; portal?: SsoResult['portal']; device?: string };
+let resuming: Promise<'ok' | 'ended' | 'offline'> | null = null;
+
+/** Signs this phone in again with its device key. 'ended' = must sign in again. */
+export function resumeSession(): Promise<'ok' | 'ended' | 'offline'> {
+  return (resuming ??= (async () => {
+    const device = getDevice();
+    if (!device) return 'ended' as const;
+    try {
+      const r = await callFunction<ResumeResult>(supabase, 'mantap-worker-auth', { action: 'resume', device });
+      if (r.portal) await applySso(r as SsoResult);
+      else if (r.worker) {
+        await supabase.auth.setSession(r.session);
+        setWorker(r.worker, getWorker());
+      }
+      return 'ok' as const;
+    } catch (e) {
+      const code = e instanceof Error ? e.message : '';
+      if (ENDED.includes(code)) { try { localStorage.removeItem(DEVICE_KEY); } catch { /* */ } return 'ended' as const; }
+      return 'offline' as const;
+    }
+  })().finally(() => { resuming = null; }));
+}
+
+/** A phone signed in before device keys existed gets one now (once). */
+export async function ensureDevice(): Promise<void> {
+  if (getDevice()) return;
+  for (const client of [adminSupabase, supabase]) {
+    const { data } = await client.auth.getSession();
+    if (!data.session) continue;
+    try {
+      const r = await callFunction<{ device: string }>(client, 'mantap-worker-auth', { action: 'device' });
+      setDevice(r.device);
+      return;
+    } catch { /* try the other sign-in */ }
+  }
+}
+
+/** Sign out pressed: this phone's device key stops working too. */
+export async function forgetDevice(): Promise<void> {
+  const device = getDevice();
+  try { localStorage.removeItem(DEVICE_KEY); } catch { /* */ }
+  if (device) await callFunction(supabase, 'mantap-worker-auth', { action: 'forget', device }).catch(() => {});
+}
+
 export async function signOutWorker() {
   localStorage.removeItem(WORKER_SESSION_KEY);
   sessionStorage.removeItem('opp_active_section');
@@ -48,6 +106,7 @@ export async function signOutWorker() {
 interface SignInResult {
   session: { access_token: string; refresh_token: string };
   worker: WorkerSession;
+  device?: string;
 }
 
 /** Signs in a worker or the Super Admin. Throws Error(textKey). */
@@ -66,6 +125,7 @@ export async function signIn(rawId: string, password: string): Promise<'worker' 
   const r = await callFunction<SignInResult>(supabase, 'mantap-worker-auth', { action: 'sign_in', userId: id, password });
   await supabase.auth.setSession(r.session);
   setWorker(r.worker, null);
+  setDevice(r.device);
   return 'worker';
 }
 
@@ -80,6 +140,10 @@ export async function refreshWorker(): Promise<WorkerSession | null> {
     return getWorker();
   } catch (e) {
     if (e instanceof Error && e.message === 'err_network') return prev; // offline: keep cached
+    // Session ran out or was refused: sign in again with the device key
+    const again = await resumeSession();
+    if (again === 'ok') return getWorker();
+    if (again === 'offline') return prev; // can't tell now: stay signed in
     await signOutWorker();
     return null;
   }
@@ -88,6 +152,7 @@ export async function refreshWorker(): Promise<WorkerSession | null> {
 // ── Sign-in from MJM Intranet (?gw_token=…) ──────────────────────────
 interface SsoResult {
   session: { access_token: string; refresh_token: string };
+  device?: string;
   portal: { email: string; name: string; web: boolean; mobile: boolean };
   worker: WorkerSession | null;
 }
@@ -109,6 +174,7 @@ export async function signInFromIntranet(token: string): Promise<SsoResult['port
 
 /** Stores a single sign-in result (Intranet or OPIS PRO). */
 async function applySso(r: SsoResult): Promise<SsoResult['portal']> {
+  setDevice(r.device);
   if (r.portal.web) await adminSupabase.auth.setSession(r.session);
   if (r.portal.mobile && r.worker) {
     await supabase.auth.setSession(r.session);

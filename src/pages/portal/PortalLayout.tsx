@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, Outlet, useNavigate } from 'react-router-dom';
 import { Brand } from '../../components/Brand';
 import { LangToggle } from '../../components/LangToggle';
-import { portCompany, portalMe, setPortCompany, signOutAdmin, type PortalMe } from '../../lib/auth';
+import { forgetDevice, portCompany, portalMe, resumeSession, setPortCompany, signOutAdmin, type PortalMe } from '../../lib/auth';
 import { useI18n } from '../../lib/i18n';
 
 /** Frame of the one page left from the old web portal (User Setting): header, back to the app, sign-in check. */
@@ -12,11 +12,16 @@ export function PortalLayout() {
   const [me, setMe] = useState<PortalMe | null>(null);
 
   useEffect(() => {
-    portalMe().then((m) => (m ? setMe(m) : navigate('/m', { replace: true })));
+    (async () => {
+      let m = await portalMe();
+      if (!m && (await resumeSession()) === 'ok') m = await portalMe(); // session ran out: device key
+      if (m) setMe(m); else navigate('/m', { replace: true });
+    })();
   }, [navigate]);
 
   async function signOut() {
     if (!confirm(t('sign_out_q'))) return;
+    await forgetDevice();
     await signOutAdmin();
     // Opened from Plantation Operation: sign out of MJM Intranet too
     if (portCompany()) { setPortCompany(null); window.location.href = 'https://mjm.opispro.com/?gw_logout=1'; return; }

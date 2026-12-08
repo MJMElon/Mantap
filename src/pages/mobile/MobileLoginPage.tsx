@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { getWorker, portalMe, previewWorkerFromAdmin, signIn, signOutAdmin } from '../../lib/auth';
+import { getWorker, portalMe, previewWorkerFromAdmin, resumeSession, signIn, signOutAdmin } from '../../lib/auth';
 import { OPISPRO_START_URL } from '../../lib/config';
 import { isTextKey, textIn, type TextKey } from '../../lib/i18n';
 
@@ -25,7 +25,15 @@ export function MobileLoginPage() {
   useEffect(() => {
     if (getWorker()) { navigate('/m/home', { replace: true }); return; }
     // Signed in from the Intranet / Plantation Operation (session handed over): straight to the mobile home, no worker login
-    if (!isDemo) portalMe().then((me) => { if (me) { previewWorkerFromAdmin(me); navigate('/m/home', { replace: true }); } });
+    // Session ran out on this phone: sign in again with its device key (stays signed in)
+    if (!isDemo) (async () => {
+      let me = await portalMe();
+      if (!me && (await resumeSession()) === 'ok') {
+        if (getWorker()) { navigate('/m/home', { replace: true }); return; }
+        me = await portalMe();
+      }
+      if (me) { previewWorkerFromAdmin(me); navigate('/m/home', { replace: true }); }
+    })();
   }, [navigate]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function submit(e: FormEvent) {

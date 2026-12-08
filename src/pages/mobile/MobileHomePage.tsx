@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { LangToggle } from '../../components/LangToggle';
-import { getWorker, portalMeOrDenied, portCompany, previewWorkerFromAdmin, refreshWorker, setPortCompany, signOutAdmin, signOutWorker, updateWorker, type PortalMe } from '../../lib/auth';
+import { ensureDevice, forgetDevice, getWorker, portalMeOrDenied, portCompany, previewWorkerFromAdmin, refreshWorker, resumeSession, setPortCompany, signOutAdmin, signOutWorker, updateWorker, type PortalMe } from '../../lib/auth';
 import { useI18n } from '../../lib/i18n';
 import { MODULES, machineryOn } from '../../lib/modules';
 import { syncWorkerMachinery } from '../../lib/cmms';
@@ -33,16 +33,24 @@ export function MobileHomePage() {
     // Intranet person's preview: companies from the portal. Not (or no longer) allowed →
     // drop the old preview instead of showing a home page with nothing to open.
     if (getWorker()?.preview) {
-      portalMeOrDenied().then(async (m) => {
-        if (m !== 'denied') return m && setMe(m);
+      (async () => {
+        let m = await portalMeOrDenied();
+        // Session ran out: sign in again with this phone's device key (stays signed in)
+        if (m === 'denied') {
+          const again = await resumeSession();
+          if (again === 'offline') return; // can't tell now: keep the saved preview
+          m = again === 'ok' ? await portalMeOrDenied() : 'denied';
+        }
+        if (m !== 'denied') { if (m) { setMe(m); ensureDevice(); } return; }
         await signOutWorker();
         navigate('/m', { replace: true });
-      });
+      })();
       return;
     }
     refreshWorker().then(async (w) => {
       if (!w) return navigate('/m?inactive=1', { replace: true });
       setWorker(w);
+      ensureDevice();
       // Machinery switches (MANTAP User Setting): sign in to / out of CMMS 2 to match, then redraw
       await syncWorkerMachinery(w.id);
       setMachTick((n) => n + 1);
@@ -90,6 +98,7 @@ export function MobileHomePage() {
   }
   async function signOut() {
     if (!confirm(t('sign_out_q'))) return;
+    await forgetDevice(); // only Sign out ends the stay-signed-in
     await signOutWorker();
     if (worker?.preview) await signOutAdmin();
     navigate('/m', { replace: true });

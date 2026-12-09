@@ -410,7 +410,14 @@ Deno.serve(handler(async (req, body) => {
       // PORT → User Access → OPP Workers: only the mobile modules and the Web tick
       const w = await mine(body.id);
       const permissions: Record<string, unknown> = { ...(w.permissions ?? {}), ...accessArg(body.access), __role: WORKER_ROLE };
-      if (body.web === true) permissions.__web = true; else delete permissions.__web;
+      if (body.web === true) {
+        // Web is given in MJM Intranet: only a worker the Intranet gave Plantation Operation / Mantap (this company, or any) may have it
+        let q = db.from('port_user_companies').select('email').eq('email', w.email.toLowerCase()).in('module', ['stock', 'mantap']).limit(1);
+        if (companyId) q = q.eq('company_id', companyId);
+        const { data: given } = await q;
+        if (!given?.length) throw new ApiError('err_web_needs_intranet', 409);
+        permissions.__web = true;
+      } else delete permissions.__web;
       return write(db.from(USERS_TABLE).update({ permissions }).eq('id', w.id));
     }
 

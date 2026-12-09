@@ -10,6 +10,7 @@ import { SITE_LOCATION_EVENT, SITE_LOCATION_KEY } from '../machinery/RepairMobil
 import { useAuth } from '../../auth/AuthContext.jsx'
 import { day, num, sum, today } from '../../lib/format.js'
 import { useT } from '../worker/prefs.jsx'
+import { isNoSignal, queueFuel } from '../../lib/offline.js'
 
 // Diesel Usage Record in Worker CMMS (/app/fuel), for site workers. The
 // module opens straight on the camera. The recorder takes two photos in any
@@ -185,28 +186,44 @@ export default function FuelRecordMobile() {
     if (!(Number(litres) > 0)) return setMessage({ tone: 'error', text: t('Enter the litres taken.') })
     setBusy(true)
     setMessage(null)
+    // What the office should know: anything not checked by the camera, or changed by hand.
+    const notes = []
+    if (shots.zero?.unchecked) notes.push('Meter 0000 not checked')
+    if (shots.after?.unchecked) notes.push('Litres typed by hand')
+    else if (shots.after?.value != null && Number(litres) !== Number(shots.after.value)) notes.push(`Litres changed by hand (meter read ${shots.after.value})`)
+    const record = {
+      record_date: today(),
+      machine_id: machineId,
+      litres: Number(litres),
+      issued_by: user.fullName || user.email || null,
+      qr_photo_path: null, // no machine photo: the machine is chosen from the list
+      remark: notes.length ? notes.join(' · ') : null
+    }
+    const done = { machine: vehicleLabel(machine), litres: Number(litres), date: today() }
+    // No signal: keep it on this phone (photos too); it is sent by itself when the signal is back
+    const keep = async (uploaded) => {
+      const files = {}
+      for (const slot of SLOTS) if (shots[slot] && !uploaded['photo:' + slot]) files[slot] = shots[slot].file
+      await queueFuel(`${num(done.litres, 2)} L · ${done.machine}`, { companyId: company.id, userId: user.id, record }, files, uploaded)
+      setSaved({ ...done, queued: true })
+      restart()
+    }
     const paths = {}
     try {
+      if (navigator.onLine === false) return await keep({})
       for (const slot of SLOTS) if (shots[slot]) paths[slot] = await uploadRecordPhoto(company.id, user.id, shots[slot].file)
-      // What the office should know: anything not checked by the camera, or changed by hand.
-      const notes = []
-      if (shots.zero?.unchecked) notes.push('Meter 0000 not checked')
-      if (shots.after?.unchecked) notes.push('Litres typed by hand')
-      else if (shots.after?.value != null && Number(litres) !== Number(shots.after.value)) notes.push(`Litres changed by hand (meter read ${shots.after.value})`)
-      await saveFuelRecord(company.id, {
-        record_date: today(),
-        machine_id: machineId,
-        litres: Number(litres),
-        issued_by: user.fullName || user.email || null,
-        photo_path: paths.after || null,
-        qr_photo_path: null, // no machine photo: the machine is chosen from the list
-        zero_photo_path: paths.zero || null,
-        remark: notes.length ? notes.join(' · ') : null
-      })
-      setSaved({ machine: vehicleLabel(machine), litres: Number(litres), date: today() })
+      await saveFuelRecord(company.id, { ...record, photo_path: paths.after || null, zero_photo_path: paths.zero || null })
+      setSaved(done)
       restart()
       load()
     } catch (e) {
+      if (await isNoSignal(e)) {
+        try {
+          return await keep(Object.fromEntries(Object.entries(paths).map(([slot, path]) => ['photo:' + slot, path])))
+        } catch {
+          /* could not keep it on the phone: show the error below */
+        }
+      }
       Object.values(paths).forEach(removeRecordPhoto)
       setMessage({ tone: 'error', text: e.message || t('Could not send. Please try again.') })
     } finally {
@@ -243,15 +260,16 @@ export default function FuelRecordMobile() {
   if (saved)
     return (
       <div className="mx-auto max-w-md space-y-5 text-center">
-        <div className="rounded-3xl bg-green-50 p-8">
-          <span className="mx-auto flex h-20 w-20 items-center justify-center rounded-full bg-green-600 text-white">
+        <div className={`rounded-3xl p-8 ${saved.queued ? 'bg-amber-50' : 'bg-green-50'}`}>
+          <span className={`mx-auto flex h-20 w-20 items-center justify-center rounded-full text-white ${saved.queued ? 'bg-amber-500' : 'bg-green-600'}`}>
             <IconCheck width={44} height={44} />
           </span>
-          <p className="mt-4 text-2xl font-bold text-green-900">{t('Sent')}</p>
-          <p className="mt-1 text-lg text-green-900">
+          <p className={`mt-4 text-2xl font-bold ${saved.queued ? 'text-amber-900' : 'text-green-900'}`}>{saved.queued ? t('Saved on this phone') : t('Sent')}</p>
+          <p className={`mt-1 text-lg ${saved.queued ? 'text-amber-900' : 'text-green-900'}`}>
             {num(saved.litres, 2)} L · {saved.machine}
           </p>
-          <p className="text-sm text-green-800">{day(saved.date)}</p>
+          <p className={`text-sm ${saved.queued ? 'text-amber-800' : 'text-green-800'}`}>{day(saved.date)}</p>
+          {saved.queued && <p className="mt-2 text-sm text-amber-800">{t('No signal. It is sent by itself when the signal is back — keep the app installed.')}</p>}
         </div>
         <button onClick={() => setSaved(null)} className="h-16 w-full rounded-2xl bg-brand text-xl font-bold text-white active:bg-brand-dark">
           {t('Add another')}

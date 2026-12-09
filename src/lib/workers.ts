@@ -34,11 +34,15 @@ export interface PortalUser {
   mobile_access: boolean;
   estates: string[];
   permissions: Record<string, unknown>;
+  /** false: has Plantation Operation access in the company but is not in Mantap yet (Edit adds them) */
+  added?: boolean;
+  /** has a Plantation Operation account: on the phone uses its companies and locations (no worker login) */
+  port_account?: boolean;
 }
 
 export const listPortalUsers = () => call<{ users: PortalUser[]; estates: string[] }>({ action: 'portal_list' });
 
 export const savePortalUser = (u: { email: string; name: string; web: boolean; mobile: boolean; estates: string[]; access: Record<string, string> }) =>
-  call<{ ok: true }>({ action: 'portal_save', ...u });
+  call<{ ok: true; portAccount?: boolean }>({ action: 'portal_save', ...u });
 
 export const removePortalUser = (email: string) => call<{ ok: true }>({ action: 'portal_remove', email });

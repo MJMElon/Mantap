@@ -15,3 +15,7 @@ export const LANG_KEY = 'opp_lang';
 
 // MJM Intranet: the Worker Portal icon there signs people in to Mantap.
 export const INTRANET_URL = 'https://mjm.opispro.com/';
+
+// Sign in with OPIS PRO: the mantap-opispro Edge Function starts the sign-in and
+// receives OPIS PRO's callback, then returns here on #/opispro with a one-time code.
+export const OPISPRO_START_URL = `${SUPABASE_URL}/functions/v1/mantap-opispro/start`;

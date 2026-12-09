@@ -1,5 +1,6 @@
 import { HashRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { GatePage } from './pages/GatePage';
+import { OpisproPage } from './pages/OpisproPage';
 import { MobileLoginPage } from './pages/mobile/MobileLoginPage';
 import { MobileHomePage } from './pages/mobile/MobileHomePage';
 import { PortalLayout } from './pages/portal/PortalLayout';
@@ -15,6 +16,7 @@ export function App() {
     <HashRouter>
       <Routes>
         <Route path="/" element={<GatePage />} />
+        <Route path="/opispro" element={<OpisproPage />} />
         <Route path="/m" element={<MobileLoginPage />} />
         <Route path="/m/home" element={<MobileHomePage />} />
         <Route path="/portal" element={<PortalLayout />}>

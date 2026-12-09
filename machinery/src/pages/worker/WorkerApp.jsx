@@ -11,6 +11,7 @@ import { listLocations } from '../../lib/companies.js'
 import { SITE_LOCATION_EVENT, SITE_LOCATION_KEY, myStatus } from '../machinery/RepairMobile.jsx'
 import { WorkerPrefs, usePrefs, useT } from './prefs.jsx'
 import { MANTAP_HOME } from '../../lib/supabase.js'
+import OutboxBar from '../../components/OutboxBar.jsx'
 
 // Worker CMMS (/app): what site workers use on a phone. It lives in Mantap
 // (Mantap/machinery/, the Machinery card on the Mantap home page); it was moved
@@ -41,6 +42,7 @@ function Frame() {
   return (
     <div className={`wk flex min-h-[100dvh] w-full flex-col ${theme === 'dark' ? 'wk-dark' : ''}`}>
       <WorkerBar />
+      <OutboxBar />
       <PageHead />
       <main className="w-full flex-1 px-4 pb-10 pt-5">
         <Outlet />

@@ -127,6 +127,69 @@ export async function getPortalUser(email: string): Promise<PortalUser | null> {
   return (data as PortalUser) ?? null;
 }
 
+/** What the app receives after a single sign-in (MJM Intranet or OPIS PRO): a session,
+ *  the portal access flags, and the linked worker row for the mobile app (if any). */
+export async function portalSignIn(portal: PortalUser, name: string, meta: Record<string, unknown>, device?: string) {
+  const email = portal.email;
+  let worker = null;
+  let portAccount = false;
+  if (portal.mobile_access) {
+    const { data } = await serviceClient().from(USERS_TABLE).select('*').eq('email', email).maybeSingle();
+    const row = data as UserRow | null;
+    // Only a Mantap worker row is a worker login. A Plantation Operation account (same email,
+    // another role) is not: its locations / permissions are PORT's, not the Mantap mobile
+    // modules. That person opens the mobile app as themselves (companies, locations and the
+    // modules ticked in User Access come from whoami).
+    if (row && row.status !== 'inactive' && roleOf(row) === WORKER_ROLE) worker = toWorkerSession(row);
+    else if (row && roleOf(row) !== WORKER_ROLE) portAccount = true;
+  }
+  const session = await issueSession(email, { name, ...meta });
+  return {
+    session,
+    portal: { email, name, web: portal.web_access, mobile: portal.mobile_access && (!!worker || portAccount) },
+    worker,
+    device: device ?? await issueDevice(email, 'portal'),
+  };
+}
+
+// ── Stay signed in (device key) ───────────────────────────────────────
+// Each sign-in gives the phone a long-lived device key (only its hash is stored).
+// When the phone's Supabase session runs out, the app trades the key for a new
+// session (mantap-worker-auth 'resume'), after checking the person is still
+// allowed. Pressing Sign out deletes the key; deactivating a worker or removing
+// someone from User Setting makes the key stop working.
+export type DeviceKind = 'worker' | 'portal';
+
+async function hashDevice(token: string): Promise<string> {
+  return sha256Hex('mantap-device:' + token);
+}
+
+/** A new device key, or undefined if it could not be saved (e.g. before the
+ *  20261208120000 SQL is run): sign-in still works, just without staying signed in. */
+export async function issueDevice(email: string, kind: DeviceKind): Promise<string | undefined> {
+  const bytes = crypto.getRandomValues(new Uint8Array(32));
+  const token = btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  const { error } = await serviceClient().from('mantap_device_tokens').insert({ token_hash: await hashDevice(token), email: email.toLowerCase(), kind });
+  if (error) { console.warn('[mantap] device key not saved:', error.message); return undefined; }
+  return token;
+}
+
+export async function findDevice(token: string): Promise<{ email: string; kind: DeviceKind } | null> {
+  if (!/^[A-Za-z0-9_-]{43}$/.test(token)) return null;
+  const db = serviceClient();
+  const h = await hashDevice(token);
+  const { data, error } = await db.from('mantap_device_tokens').select('email, kind').eq('token_hash', h).maybeSingle();
+  if (error) throw error;
+  if (!data) return null;
+  await db.from('mantap_device_tokens').update({ last_used_at: new Date().toISOString() }).eq('token_hash', h);
+  return data as { email: string; kind: DeviceKind };
+}
+
+export async function forgetDevice(token: string): Promise<void> {
+  if (!/^[A-Za-z0-9_-]{43}$/.test(token)) return;
+  await serviceClient().from('mantap_device_tokens').delete().eq('token_hash', await hashDevice(token));
+}
+
 /** The worker session shape the Stock module expects (no password hash). */
 export function toWorkerSession(row: UserRow) {
   return {

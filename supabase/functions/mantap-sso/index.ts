@@ -3,10 +3,7 @@
 // The Intranet sends people to Mantap with ?gw_token=<60-second token>. We
 // redeem it once with the Intranet's gw-check-access (server to server, with
 // the module API key), then check Mantap's own User Access list.
-import {
-  ApiError, getPortalUser, handler, issueSession, serviceClient, toWorkerSession,
-  USERS_TABLE, type UserRow,
-} from '../_shared/common.ts';
+import { ApiError, getPortalUser, handler, portalSignIn, serviceClient } from '../_shared/common.ts';
 
 const INTRANET_URL = Deno.env.get('INTRANET_SUPABASE_URL') ?? 'https://briqzyxfxsvulyizzbiu.supabase.co';
 const API_KEY = Deno.env.get('INTRANET_MODULE_API_KEY') ?? '';
@@ -45,16 +42,5 @@ Deno.serve(handler(async (_req, body) => {
     name: check.user.full_name ?? portal.name, intranet_user_id: check.user.id, updated_at: new Date().toISOString(),
   }).eq('email', email);
 
-  let worker = null;
-  if (portal.mobile_access) {
-    const { data } = await serviceClient().from(USERS_TABLE).select('*').eq('email', email).maybeSingle();
-    if (data && (data as UserRow).status !== 'inactive') worker = toWorkerSession(data as UserRow);
-  }
-
-  const session = await issueSession(email, { name: check.user.full_name ?? portal.name, intranet_user_id: check.user.id });
-  return {
-    session,
-    portal: { email, name: check.user.full_name ?? portal.name, web: portal.web_access, mobile: portal.mobile_access && !!worker },
-    worker,
-  };
+  return portalSignIn(portal, check.user.full_name ?? portal.name, { intranet_user_id: check.user.id });
 }));

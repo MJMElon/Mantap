@@ -1205,6 +1205,12 @@
     .sw-col-del{color:#0F766E;font-weight:600;}
     @media(max-width:680px){.sw-po-header{flex-direction:column;}.sw-entry-grid{grid-template-columns:1fr!important;}}
     </style>
+<style>
+/* Phones: 16px text in every field, so an iPhone does not zoom in each time one is tapped */
+@media (max-width: 768px) {
+    input:not([type=checkbox]):not([type=radio]):not([type=range]), select, textarea { font-size: 16px !important; }
+}
+</style>
 </head>
 <body>
 <!-- Pre-auth flash prevention: hide the login overlay immediately (synchronous,
@@ -1214,7 +1220,22 @@
 <script>
 // APP_BUILD is checked by the auto-refresh guard below.
 // Bump this string whenever code is deployed to force stale cached pages to reload.
-var APP_BUILD = '20261208-126';
+var APP_BUILD = '20261209-129';
+// Mantap: toFixed rounds the binary value, so 1.825 (stored as 1.82499…) became "1.82".
+// Round the decimal value instead (half away from zero): 1.825 → "1.83", 0.125 → "0.13".
+(function () {
+    var orig = Number.prototype.toFixed;
+    if (orig._mtp) return;
+    var fixed = function (digits) {
+        var n = Number(this), d = Math.max(0, Math.min(20, digits | 0));
+        if (!isFinite(n) || Math.abs(n) >= 1e15) return orig.call(n, d);
+        var r = Number(Math.round(Number(Math.abs(n) + 'e' + d)) + 'e-' + d);
+        if (!isFinite(r)) return orig.call(n, d);
+        return orig.call(n < 0 ? -r : r, d);
+    };
+    fixed._mtp = true;
+    Number.prototype.toFixed = fixed;
+})();
 (function () {
     var _vr = window.location.search.indexOf('_vr') !== -1;
     // Legacy guard: very old cached pages have no APP_BUILD at all.
@@ -4858,6 +4879,39 @@ const _mtpAuthKey = (function () {
     return null;
 })();
 const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, _mtpAuthKey ? { auth: { storageKey: _mtpAuthKey } } : {});
+
+// Mantap: stay signed in. Trades this phone's device key (saved at sign-in on the Mantap
+// home page) for a new session, stored where the Mantap home page keeps it.
+// 'ok' | 'ended' (must sign in again) | 'offline' (try later; stay as is).
+async function mantapResume() {
+    var device = null;
+    try { device = localStorage.getItem('mantap_device'); } catch (e) {}
+    if (!device) return 'offline';
+    try {
+        var res = await fetch(SUPABASE_URL + '/functions/v1/mantap-worker-auth', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', apikey: SUPABASE_PUBLISHABLE_KEY, Authorization: 'Bearer ' + SUPABASE_PUBLISHABLE_KEY },
+            body: JSON.stringify({ action: 'resume', device: device }),
+        });
+        if (res.status === 401 || res.status === 403) return 'ended';
+        if (!res.ok) return 'offline';
+        var r = await res.json();
+        var keys = [];
+        if (r.portal) { if (r.portal.web) keys.push('mantap-admin-auth'); if (r.portal.mobile && r.worker) keys.push(''); }
+        else if (r.worker) keys.push('');
+        for (var i = 0; i < keys.length; i++) {
+            var c = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, { auth: Object.assign({ autoRefreshToken: false }, keys[i] ? { storageKey: keys[i] } : {}) });
+            await c.auth.setSession(r.session);
+        }
+        if (keys.indexOf('') >= 0 && r.worker) {
+            var prev = null;
+            try { prev = JSON.parse(localStorage.getItem('opp_auth_session') || 'null'); } catch (e) {}
+            var est = prev && prev.estate && (r.worker.estates || []).indexOf(prev.estate) >= 0 ? prev.estate : ((r.worker.estates || [])[0] || '');
+            localStorage.setItem('opp_auth_session', JSON.stringify(Object.assign({}, r.worker, { estate: est })));
+        }
+        return 'ok';
+    } catch (e) { return 'offline'; }
+}
 
 /* Authentication is now handled by Supabase Auth (supabase.auth.signInWithPassword).
    Passwords are never stored in port_users — that table holds only profile data. */
@@ -13609,6 +13663,15 @@ document.addEventListener('DOMContentLoaded', async () => {
     //   - If localSession exists: silently sync permissions; re-apply nav if anything changed
     try {
         const { data: { session: authSession } } = await supabaseClient.auth.getSession();
+        // Mantap: the sign-in ran out on this phone → sign in again with its device key
+        // (people stay signed in until they press Sign out), then reload once.
+        if (!authSession && localSession && !sessionStorage.getItem('mtp_resumed')) {
+            const _r = await mantapResume();
+            if (_r === 'ok') { sessionStorage.setItem('mtp_resumed', '1'); location.reload(); return; }
+            if (_r === 'ended') { location.replace('../#/m/home'); return; } // the home page signs them out
+        } else if (authSession) {
+            sessionStorage.removeItem('mtp_resumed');
+        }
         if (authSession && authSession.user) {
             const email = authSession.user.email;
 
@@ -14793,7 +14856,7 @@ function renderFertRecord() {
             const balPkg      = _fu.toDisplay(row.lastBal);
             const balStyle    = balPkg < 0 ? 'color:#dc2626;font-weight:700;' : 'font-weight:600;';
             return `<tr style="border-bottom:1px solid #f0fdf4;" onmouseover="this.style.background='#f0fdf4';this.cells[0].style.background='#f0fdf4'" onmouseout="this.style.background='';this.cells[0].style.background='#fff'">
-                <td style="padding:5px 8px;font-size:13px;white-space:nowrap;position:sticky;left:0;z-index:1;background:#fff;">${row.dt}</td>
+                <td style="padding:5px 8px;font-size:13px;white-space:nowrap;position:sticky;left:0;z-index:1;background:#fff;">${_mtpDmy(row.dt)}</td>
                 <td style="padding:5px 8px;text-align:right;font-size:13px;color:#15803d;">${qtyInPkg > 0 ? _fu.fmt(qtyInPkg) : '<span style="color:#d1d5db;">-</span>'}</td>
                 ${blockCells}
                 <td style="padding:5px 8px;text-align:right;font-size:13px;font-weight:600;">${totalOutPkg > 0 ? _fu.fmt(totalOutPkg) : '<span style="color:#d1d5db;">-</span>'}</td>
@@ -14956,7 +15019,7 @@ function exportFertRecord() {
         const totalOutKg  = roundBlocks.reduce((s, b) => s + (row.blockOuts[b] || 0), 0);
         const totalOutPkg = _fu.toDisplay(totalOutKg);
         const balPkg      = _fu.toDisplay(row.lastBal);
-        wsRows.push([row.dt, qtyInPkg > 0 ? parseFloat(qtyInPkg.toFixed(2)) : '', ...blockVals, parseFloat(totalOutPkg.toFixed(2)), parseFloat(balPkg.toFixed(2))]);
+        wsRows.push([_mtpDmy(row.dt), qtyInPkg > 0 ? parseFloat(qtyInPkg.toFixed(2)) : '', ...blockVals, parseFloat(totalOutPkg.toFixed(2)), parseFloat(balPkg.toFixed(2))]);
     });
 
     const ws = XLSX.utils.aoa_to_sheet(wsRows);
@@ -14979,7 +15042,7 @@ function printFertRecord() {
     const toVal      = (document.getElementById('fertRecordTo')   || {}).value || '';
     const estateEl   = document.querySelector('.estate-name-display, #estateNameDisplay, [data-estate-name]');
     const estateName = estateEl ? (estateEl.textContent || estateEl.getAttribute('data-estate-name') || '').trim() : '';
-    const dateRange  = (fromVal || toVal) ? `${fromVal || '—'} to ${toVal || '—'}` : 'All dates';
+    const dateRange  = (fromVal || toVal) ? `${_mtpDmy(fromVal) || '—'} to ${_mtpDmy(toVal) || '—'}` : 'All dates';
     const printDate  = new Date().toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' });
 
     const win = window.open('', '_blank');
@@ -15052,6 +15115,27 @@ function _mtpBlockArea(name) {
     return l ? (parseFloat(l.area) || 0) : null;
 }
 
+// The unit the Chemical Issuance Record shows (screen, print, Excel). An item whose Default
+// Input Unit is Package shows everything in its package unit (jar, ...); else its base unit (litre).
+function _chemRecordUnit(item) {
+    const pkg    = item && item.packageUnit;
+    const factor = item ? parseFloat(item.qtyPerUnit) : 0;
+    const usePkg = !!(pkg && factor > 0 && item.defaultQtyUnit === 'package');
+    const conv   = (x) => usePkg ? (Number(x) || 0) / factor : x;
+    return {
+        usePkg,
+        unit: usePkg ? pkg : ((item && (item.unit || item.baseUnit)) || ''),
+        conv,
+        convertRows: (rows) => rows.forEach(r => {
+            r.qtyIn = conv(r.qtyIn); r.lastBal = conv(r.lastBal);
+            Object.keys(r.blockOuts).forEach(b => { r.blockOuts[b] = conv(r.blockOuts[b]); });
+        }),
+        fmt: (v) => (Number(v) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
+        // 2 decimals, rounding the decimal value (11.975 -> 11.98, like the screen)
+        r2: (v) => { const n = Number(v) || 0; const a = Number(Math.round(Number(Math.abs(n) + 'e2')) + 'e-2'); return isFinite(a) ? (n < 0 ? -a : a) : n; },
+    };
+}
+
 function renderChemRecord() {
     const d = I18N[currentLang] || I18N['en'];
 
@@ -15085,7 +15169,8 @@ function renderChemRecord() {
     const item = items.find(i => String(i.id) === String(itemId));
     if (!item) { container.innerHTML = ''; return; }
 
-    const unit = item.unit || '';
+    const _cu  = _chemRecordUnit(item); // base unit (litre) or package unit (jar), by the item's Default Input Unit
+    const unit = _cu.unit;
 
     // All txns for this item with running balance
     const allItemTxns = transactions
@@ -15134,6 +15219,7 @@ function renderChemRecord() {
         dateMap[dt].lastBal = t._bal;
     });
     const dateRows = Object.values(dateMap).sort((a, b) => a.dt < b.dt ? -1 : a.dt > b.dt ? 1 : 0);
+    _cu.convertRows(dateRows); bfQty = _cu.conv(bfQty);
 
     // Header
     const headerHtml = `
@@ -15144,7 +15230,7 @@ function renderChemRecord() {
 
     // Status / BF line
     const statusHtml = `<div style="display:flex;justify-content:flex-end;margin-bottom:14px;padding:6px 2px;border-bottom:1px solid #f0f0f0;">
-        <p style="font-size:13px;color:#555;margin:0;">${d.fr_bring_forward || 'Bring Forward'} : <strong>${bfQty.toFixed(2)}</strong></p>
+        <p style="font-size:13px;color:#555;margin:0;">${d.fr_bring_forward || 'Bring Forward'} : <strong>${_cu.fmt(bfQty)} ${unit}</strong></p>
     </div>`;
 
     // Detail pivot table
@@ -15163,17 +15249,17 @@ function renderChemRecord() {
         detailRows = dateRows.map(row => {
             const blockCells = dynamicBlocks.map(b => {
                 const outQty = row.blockOuts[b] || 0;
-                return `<td style="padding:5px 8px;text-align:right;border-bottom:1px solid #eff6ff;font-size:13px;">${outQty > 0 ? outQty.toFixed(2) : '<span style="color:#d1d5db;">-</span>'}</td>`;
+                return `<td style="padding:5px 8px;text-align:right;border-bottom:1px solid #eff6ff;font-size:13px;">${outQty > 0 ? _cu.fmt(outQty) : '<span style="color:#d1d5db;">-</span>'}</td>`;
             }).join('');
             const totalOut = dynamicBlocks.reduce((s, b) => s + (row.blockOuts[b] || 0), 0);
             const bal = row.lastBal;
             const balStyle = bal < 0 ? 'color:#dc2626;font-weight:700;' : 'font-weight:600;';
             return `<tr style="border-bottom:1px solid #eff6ff;" onmouseover="this.style.background='#eff6ff';this.cells[0].style.background='#eff6ff'" onmouseout="this.style.background='';this.cells[0].style.background='#fff'">
-                <td style="padding:5px 8px;font-size:13px;white-space:nowrap;position:sticky;left:0;z-index:1;background:#fff;">${row.dt}</td>
-                <td style="padding:5px 8px;text-align:right;font-size:13px;color:#1d4ed8;">${row.qtyIn > 0 ? row.qtyIn.toFixed(2) : '<span style="color:#d1d5db;">-</span>'}</td>
+                <td style="padding:5px 8px;font-size:13px;white-space:nowrap;position:sticky;left:0;z-index:1;background:#fff;">${_mtpDmy(row.dt)}</td>
+                <td style="padding:5px 8px;text-align:right;font-size:13px;color:#1d4ed8;">${row.qtyIn > 0 ? _cu.fmt(row.qtyIn) : '<span style="color:#d1d5db;">-</span>'}</td>
                 ${blockCells}
-                <td style="padding:5px 8px;text-align:right;font-size:13px;font-weight:600;">${totalOut > 0 ? totalOut.toFixed(2) : '<span style="color:#d1d5db;">-</span>'}</td>
-                <td style="padding:5px 8px;text-align:right;font-size:13px;${balStyle}">${bal.toFixed(2)}</td>
+                <td style="padding:5px 8px;text-align:right;font-size:13px;font-weight:600;">${totalOut > 0 ? _cu.fmt(totalOut) : '<span style="color:#d1d5db;">-</span>'}</td>
+                <td style="padding:5px 8px;text-align:right;font-size:13px;${balStyle}">${_cu.fmt(bal)}</td>
             </tr>`;
         }).join('');
     }
@@ -15217,7 +15303,8 @@ function exportChemRecord() {
     const item       = items.find(i => String(i.id) === String(itemId));
     const fromFilter = (document.getElementById('chemRecordFrom') || {}).value || '';
     const toFilter   = (document.getElementById('chemRecordTo')   || {}).value || '';
-    const unit       = item ? item.unit || '' : '';
+    const _cu        = _chemRecordUnit(item); // base unit (litre) or package unit (jar), by the item's Default Input Unit
+    const unit       = _cu.unit;
 
     const allItemTxns = transactions
         .filter(t => String(t.itemId) === String(itemId))
@@ -15255,6 +15342,7 @@ function exportChemRecord() {
         dateMap[dt].lastBal = t._bal;
     });
     const dateRows = Object.values(dateMap).sort((a, b) => a.dt < b.dt ? -1 : 1);
+    _cu.convertRows(dateRows); bfQty = _cu.conv(bfQty);
 
     if (dateRows.length === 0) { alert('No data to export.'); return; }
 
@@ -15263,7 +15351,7 @@ function exportChemRecord() {
     wsRows.push([]);
     wsRows.push(['Item:', item ? item.name : '']);
     wsRows.push([]);
-    wsRows.push(['', '', 'Bring Forward :', parseFloat(bfQty.toFixed(2))]);
+    wsRows.push(['', '', 'Bring Forward :', _cu.r2(bfQty)]);
     wsRows.push([]);
 
     const blockAreaLabels = dynamicBlocks.map(b => {
@@ -15274,9 +15362,9 @@ function exportChemRecord() {
     wsRows.push([`Date`, `Quantity In (${unit})`, ...blockAreaLabels, `Total Quantity Out (${unit})`, `Balance (${unit})`]);
 
     dateRows.forEach(row => {
-        const blockVals = dynamicBlocks.map(b => row.blockOuts[b] > 0 ? parseFloat(row.blockOuts[b].toFixed(2)) : '');
+        const blockVals = dynamicBlocks.map(b => row.blockOuts[b] > 0 ? _cu.r2(row.blockOuts[b]) : '');
         const totalOut  = dynamicBlocks.reduce((s, b) => s + (row.blockOuts[b] || 0), 0);
-        wsRows.push([row.dt, row.qtyIn > 0 ? parseFloat(row.qtyIn.toFixed(2)) : '', ...blockVals, parseFloat(totalOut.toFixed(2)), parseFloat(row.lastBal.toFixed(2))]);
+        wsRows.push([_mtpDmy(row.dt), row.qtyIn > 0 ? _cu.r2(row.qtyIn) : '', ...blockVals, _cu.r2(totalOut), _cu.r2(row.lastBal)]);
     });
 
     const ws = XLSX.utils.aoa_to_sheet(wsRows);
@@ -15295,7 +15383,7 @@ function printChemRecord() {
     const toVal      = (document.getElementById('chemRecordTo')   || {}).value || '';
     const estateEl   = document.querySelector('.estate-name-display, #estateNameDisplay, [data-estate-name]');
     const estateName = estateEl ? (estateEl.textContent || estateEl.getAttribute('data-estate-name') || '').trim() : '';
-    const dateRange  = (fromVal || toVal) ? `${fromVal || '—'} to ${toVal || '—'}` : 'All dates';
+    const dateRange  = (fromVal || toVal) ? `${_mtpDmy(fromVal) || '—'} to ${_mtpDmy(toVal) || '—'}` : 'All dates';
     const printDate  = new Date().toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' });
 
     const win = window.open('', '_blank');
@@ -15455,7 +15543,7 @@ function renderPlantRecord() {
             const bal = row.lastBal;
             const balStyle = bal < 0 ? 'color:#dc2626;font-weight:700;' : 'font-weight:600;';
             return `<tr style="border-bottom:1px solid #fef9c3;" onmouseover="this.style.background='#fefce8';this.cells[0].style.background='#fefce8'" onmouseout="this.style.background='';this.cells[0].style.background='#fff'">
-                <td style="padding:5px 8px;font-size:13px;white-space:nowrap;position:sticky;left:0;z-index:1;background:#fff;">${row.dt}</td>
+                <td style="padding:5px 8px;font-size:13px;white-space:nowrap;position:sticky;left:0;z-index:1;background:#fff;">${_mtpDmy(row.dt)}</td>
                 <td style="padding:5px 8px;text-align:right;font-size:13px;color:#b45309;">${row.qtyIn > 0 ? row.qtyIn.toFixed(2) : '<span style="color:#d1d5db;">-</span>'}</td>
                 ${blockCells}
                 <td style="padding:5px 8px;text-align:right;font-size:13px;font-weight:600;">${totalOut > 0 ? totalOut.toFixed(2) : '<span style="color:#d1d5db;">-</span>'}</td>
@@ -15556,7 +15644,7 @@ function exportPlantRecord() {
     dateRows.forEach(row => {
         const blockVals = dynamicBlocks.map(b => row.blockOuts[b] > 0 ? parseFloat(row.blockOuts[b].toFixed(2)) : '');
         const totalOut  = dynamicBlocks.reduce((s, b) => s + (row.blockOuts[b] || 0), 0);
-        wsRows.push([row.dt, row.qtyIn > 0 ? parseFloat(row.qtyIn.toFixed(2)) : '', ...blockVals, parseFloat(totalOut.toFixed(2)), parseFloat(row.lastBal.toFixed(2))]);
+        wsRows.push([_mtpDmy(row.dt), row.qtyIn > 0 ? parseFloat(row.qtyIn.toFixed(2)) : '', ...blockVals, parseFloat(totalOut.toFixed(2)), parseFloat(row.lastBal.toFixed(2))]);
     });
 
     const ws = XLSX.utils.aoa_to_sheet(wsRows);
@@ -15575,7 +15663,7 @@ function printPlantRecord() {
     const toVal      = (document.getElementById('plantRecordTo')   || {}).value || '';
     const estateEl   = document.querySelector('.estate-name-display, #estateNameDisplay, [data-estate-name]');
     const estateName = estateEl ? (estateEl.textContent || estateEl.getAttribute('data-estate-name') || '').trim() : '';
-    const dateRange  = (fromVal || toVal) ? `${fromVal || '—'} to ${toVal || '—'}` : 'All dates';
+    const dateRange  = (fromVal || toVal) ? `${_mtpDmy(fromVal) || '—'} to ${_mtpDmy(toVal) || '—'}` : 'All dates';
     const printDate  = new Date().toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' });
 
     const win = window.open('', '_blank');
@@ -20828,9 +20916,16 @@ function ffbDeleteRow(y,m){ffbClearField(y,m,'ffb_mt');}
 </nav>
 
 <script>
+// One offline worker for all of Mantap (/Mantap/sw.js): this page, the app and Machinery open with no signal.
+// The old Stock-only worker is removed.
 if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('./sw.js')
-        .catch(function(err) { console.warn('[SW] Registration failed:', err); });
+    navigator.serviceWorker.getRegistrations().then(function(regs) {
+        regs.forEach(function(r) { if (/\/stock\/$/.test(r.scope)) r.unregister(); });
+    }).catch(function() {});
+    window.addEventListener('load', function() {
+        navigator.serviceWorker.register('../sw.js', { scope: '../' })
+            .catch(function(err) { console.warn('[SW] Registration failed:', err); });
+    });
 }
 </script>
 </body>

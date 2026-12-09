@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
 import { Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { LangToggle } from '../../components/LangToggle';
-import { getWorker, portalMeOrDenied, portCompany, previewWorkerFromAdmin, refreshWorker, setPortCompany, signOutAdmin, signOutWorker, updateWorker, type PortalMe } from '../../lib/auth';
+import { ensureDevice, forgetDevice, getWorker, portalMeOrDenied, portCompany, previewWorkerFromAdmin, pickWorkerCompany, refreshWorker, resumeSession, setPortCompany, signOutAdmin, signOutWorker, updateWorker, type PortalMe } from '../../lib/auth';
 import { useI18n } from '../../lib/i18n';
 import { MODULES, machineryOn } from '../../lib/modules';
 import { syncWorkerMachinery } from '../../lib/cmms';
 import { DailyUpdate } from './DailyUpdate';
+import { OfflineBar } from './OfflineBar';
 
 /** MANTAP mobile home: the module buttons. The ☰ menu has two dropdowns to pick
  *  the company and the location; the profile circle shows the worker profile and sign out. */
@@ -33,16 +34,24 @@ export function MobileHomePage() {
     // Intranet person's preview: companies from the portal. Not (or no longer) allowed →
     // drop the old preview instead of showing a home page with nothing to open.
     if (getWorker()?.preview) {
-      portalMeOrDenied().then(async (m) => {
-        if (m !== 'denied') return m && setMe(m);
+      (async () => {
+        let m = await portalMeOrDenied();
+        // Session ran out: sign in again with this phone's device key (stays signed in)
+        if (m === 'denied') {
+          const again = await resumeSession();
+          if (again === 'offline') return; // can't tell now: keep the saved preview
+          m = again === 'ok' ? await portalMeOrDenied() : 'denied';
+        }
+        if (m !== 'denied') { if (m) { setMe(m); ensureDevice(); } return; }
         await signOutWorker();
         navigate('/m', { replace: true });
-      });
+      })();
       return;
     }
     refreshWorker().then(async (w) => {
       if (!w) return navigate('/m?inactive=1', { replace: true });
       setWorker(w);
+      ensureDevice();
       // Machinery switches (MANTAP User Setting): sign in to / out of CMMS 2 to match, then redraw
       await syncWorkerMachinery(w.id);
       setMachTick((n) => n + 1);
@@ -55,9 +64,19 @@ export function MobileHomePage() {
   useEffect(() => {
     if (me && worker?.preview && me.name && me.name !== worker.name) { const w = updateWorker({ name: me.name }); if (w) setWorker(w); } // name changed in PORT
     if (!me || !worker?.preview) return;
+    if (worker.email.toLowerCase() !== me.email.toLowerCase()) { setWorker(previewWorkerFromAdmin(me)); return; } // another person's view
+    // The mobile modules set in User Setting (Stock, Rainfall, Machinery) changed: use them now
+    const perms = me.mobile_permissions ?? {};
+    if (JSON.stringify(perms) !== JSON.stringify(worker.permissions ?? {})) { const w = updateWorker({ permissions: perms }); if (w) setWorker(w); }
     const co = portCompany();
     const sameCo = !!worker.company_id && (!co || co.id === worker.company_id) && (me.companies ?? []).some((c) => c.id === worker.company_id);
-    if (!damaged && sameCo && worker.estates.length && worker.estate) { if (!co) setPortCompany({ id: worker.company_id!, name: worker.company_name || '' }); return; }
+    if (!damaged && sameCo && worker.estates.length && worker.estate) {
+      if (!co) setPortCompany({ id: worker.company_id!, name: worker.company_name || '' });
+      // Keep the menu's company list (each with its locations) up to date
+      const list = (me.companies ?? []).map((c) => ({ id: c.id, name: c.name, locations: (me.locations?.[c.id] ?? []).filter(Boolean) }));
+      if (JSON.stringify(list) !== JSON.stringify(worker.companies ?? [])) { updateWorker({ companies: list }); const w = pickWorkerCompany(worker.company_id!); if (w) setWorker(w); }
+      return;
+    }
     setWorker(previewWorkerFromAdmin(me));
   }, [me]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -66,30 +85,26 @@ export function MobileHomePage() {
   const modules = MODULES.filter((m) => m.allowed(worker));
   // Daily update (round button): shown for the modules this person can open
   const has = (id: string) => modules.some((m) => m.id === id);
-  const companies = me?.companies ?? [];
-  const tabCo = portCompany();
-  const company = worker.preview && worker.company_id
-    ? (companies.find((c) => c.id === worker.company_id) ?? { id: worker.company_id, name: worker.company_name || '' })
-    : tabCo;
-  // A company with no locations in the Intranet works under the company name (as in Stock /
-  // Rainfall); the session's estates also cover the portal not being answered yet.
-  const portalLocs = company && me?.locations ? (me.locations[company.id] ?? []).filter(Boolean) : [];
-  const locations = worker.preview && portalLocs.length ? portalLocs : worker.estates;
+  // Plantation Operation structure: company first, then that company's locations.
+  // The session only holds the chosen company's locations, so nothing is saved under
+  // a location of another company.
+  const companies = worker.companies ?? [];
+  const company = worker.company_id ? { id: worker.company_id, name: worker.company_name || companies.find((c) => c.id === worker.company_id)?.name || '' } : null;
+  const locations = worker.estates;
   const location = worker.estate && locations.includes(worker.estate) ? worker.estate : locations[0] || '';
 
   function pickCompany(id: string) {
-    const c = companies.find((x) => x.id === id); if (!c) return;
-    setPortCompany(c);
-    const locs = me?.locations?.[c.id] ?? [];
-    const w = updateWorker({ company_id: c.id, company_name: c.name, estates: locs.length ? locs : [c.name], estate: locs[0] || '' });
+    const w = pickWorkerCompany(id);
     if (w) setWorker(w);
   }
   function pickLocation(name: string) {
     const w = updateWorker({ estate: name });
+    if (w?.company_id) { try { localStorage.setItem('port_location:' + w.company_id, name); } catch { /* private mode */ } }
     if (w) setWorker(w);
   }
   async function signOut() {
     if (!confirm(t('sign_out_q'))) return;
+    await forgetDevice(); // only Sign out ends the stay-signed-in
     await signOutWorker();
     if (worker?.preview) await signOutAdmin();
     navigate('/m', { replace: true });
@@ -114,6 +129,7 @@ export function MobileHomePage() {
           </div>
         </div>
       </header>
+      <OfflineBar />
       <main className="worker-wrap">
         <p className="hello">{t('welcome')}</p>
         <h1 className="name" id="who">{worker.name}</h1>
@@ -141,12 +157,12 @@ export function MobileHomePage() {
           <label className="drawer-sec drawer-pick">
             <span className="drawer-label">{t('company')}</span>
             <select value={company?.id ?? ''} onChange={(e) => pickCompany(e.target.value)}>
-              {!company && <option value="">—</option>}
-              {companies.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+              {companies.map((c) => <option key={c.id} value={c.id}>{c.name || '—'}</option>)}
             </select>
           </label>
         )}
-        {locations.length > 0 && (
+        {/* A company with one location: only the Company row */}
+        {(locations.length > 1 || (companies.length === 0 && locations.length > 0)) && (
           <label className="drawer-sec drawer-pick">
             <span className="drawer-label">{t('location')}</span>
             <select value={location} onChange={(e) => pickLocation(e.target.value)}>

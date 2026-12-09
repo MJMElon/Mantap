@@ -22,6 +22,12 @@ export function MobileLoginPage() {
   const ssoError = params.get('sso_error') ?? '';
   const [error, setError] = useState(params.has('inactive') ? t('err_inactive') : isTextKey(ssoError) ? t(ssoError) : '');
 
+  // Show the message once: take it out of the address, so reopening the app later
+  // (Safari / the home-screen app reopens the last address) does not show an old error again
+  useEffect(() => {
+    if (params.has('sso_error') || params.has('inactive')) navigate(isDemo ? '/m?demo=1' : '/m', { replace: true });
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
   useEffect(() => {
     if (getWorker()) { navigate('/m/home', { replace: true }); return; }
     // Signed in from the Intranet / Plantation Operation (session handed over): straight to the mobile home, no worker login
@@ -67,13 +73,13 @@ export function MobileLoginPage() {
         <form onSubmit={submit} autoComplete="on">
           <div className="field">
             <label className="label" htmlFor="uid">{t('user_id')}</label>
-            <input className="input" id="uid" value={userId} onChange={(e) => setUserId(e.target.value)}
+            <input className="input" id="uid" value={userId} onChange={(e) => { setUserId(e.target.value); setError(''); }}
               autoComplete="username" autoCapitalize="none" spellCheck={false} />
           </div>
           <div className="field">
             <label className="label" htmlFor="pw">{t('password')}</label>
             <input className="input" id="pw" type="password" value={password}
-              onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" />
+              onChange={(e) => { setPassword(e.target.value); setError(''); }} autoComplete="current-password" />
           </div>
           <button className="btn primary" id="loginBtn" type="submit" disabled={busy}>
             {busy ? t('signing_in') : t('sign_in')}

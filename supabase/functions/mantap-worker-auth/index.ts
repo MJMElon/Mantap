@@ -131,6 +131,12 @@ Deno.serve(handler(async (req, body) => {
       const db = serviceClient();
       const { data: ec } = await db.from('port_estate_company').select('estate, company_id').in('estate', row.estates);
       const coOf = new Map(((ec ?? []) as { estate: string; company_id: string | null }[]).filter((x) => x.company_id).map((x) => [x.estate, x.company_id!]));
+      // Old estate names that are a company's own name (no Intranet location): that company
+      const unlinked = row.estates.filter((e) => !coOf.has(e));
+      if (unlinked.length) {
+        const { data: byName } = await db.from('port_companies').select('id, name').in('name', unlinked);
+        for (const c of (byName ?? []) as { id: string; name: string }[]) coOf.set(c.name, c.id);
+      }
       const ids = [...new Set(row.estates.map((e) => coOf.get(e)).filter(Boolean))] as string[];
       const { data: cos } = ids.length ? await db.from('port_companies').select('id, name').in('id', ids) : { data: [] };
       const nameOf = new Map(((cos ?? []) as { id: string; name: string }[]).map((c) => [c.id, c.name]));

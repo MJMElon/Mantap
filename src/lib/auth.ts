@@ -24,7 +24,7 @@ export function previewWorkerFromAdmin(me: PortalMe): WorkerSession {
   if (!co && prev?.preview && prev.company_id) co = me.companies?.find((c) => c.id === prev.company_id) ?? null; // last company chosen here
   if (!co && me.companies?.length) co = { id: me.companies[0].id, name: me.companies[0].name };
   if (co) setPortCompany(co);
-  const locs = co ? (me.locations?.[co.id] ?? []).filter(Boolean) : [];
+  const locs = co ? (me.locations?.[co.id] ?? []).filter((l) => l && l.trim().toLowerCase() !== co!.name.trim().toLowerCase()) : [];
   const estates = locs.length ? locs : co ? [co.name] : [];
   const estate = prev?.preview && prev.company_id === co?.id && prev.estate && estates.includes(prev.estate) ? prev.estate : estates[0] ?? '';
   const w: WorkerSession = { id: 0, email: me.email, name: me.name, estates, estate, ...(co ? { company_id: co.id, company_name: co.name } : {}), role: 'estate_user', permissions: me.mobile_permissions ?? {}, preview: true,
@@ -38,7 +38,11 @@ export type WorkerCompany = { id: string; name: string; locations: string[] };
 export function pickWorkerCompany(id: string): WorkerSession | null {
   const w = getWorker(); if (!w) return null;
   const c = w.companies?.find((x) => x.id === id); if (!c) return w;
-  const estates = c.locations.length ? c.locations : c.id ? [c.name] : [];
+  // Only real locations; the company's own name is not a location. No location: the
+  // company name (records are kept under it, as before), and the menu shows no Location row.
+  const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+  const locs = c.locations.filter((l) => l && !(c.name && same(l, c.name)));
+  const estates = locs.length ? locs : c.locations.length ? c.locations : c.id ? [c.name] : [];
   const estate = w.company_id === c.id && w.estate && estates.includes(w.estate) ? w.estate : estates[0] ?? '';
   setPortCompany(c.id ? { id: c.id, name: c.name } : null);
   if (c.id && estate) { try { localStorage.setItem('port_location:' + c.id, estate); } catch { /* private mode */ } }

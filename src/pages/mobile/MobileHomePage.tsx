@@ -152,7 +152,7 @@ export function MobileHomePage() {
       <div className={`drawer-bg${drawer ? ' open' : ''}`} onClick={() => setDrawer(false)} />
       <aside className={`drawer${drawer ? ' open' : ''}`} aria-hidden={!drawer}>
         <div className="drawer-head"><b>MANTAP</b><button className="bar-btn dark" type="button" aria-label={t('close')} onClick={() => setDrawer(false)}>✕</button></div>
-        {companies.some((c) => c.id) && (
+        {companies.length > 0 && (
           <label className="drawer-sec drawer-pick">
             <span className="drawer-label">{t('company')}</span>
             <select value={company?.id ?? ''} onChange={(e) => pickCompany(e.target.value)}>
@@ -160,7 +160,8 @@ export function MobileHomePage() {
             </select>
           </label>
         )}
-        {locations.length > 0 && (
+        {/* A company with one location: only the Company row */}
+        {(locations.length > 1 || (companies.length === 0 && locations.length > 0)) && (
           <label className="drawer-sec drawer-pick">
             <span className="drawer-label">{t('location')}</span>
             <select value={location} onChange={(e) => pickLocation(e.target.value)}>

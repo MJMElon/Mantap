@@ -76,12 +76,12 @@ export function MobileLoginPage() {
         <h1>{t('login_title')}</h1>
         <form onSubmit={submit} autoComplete="on">
           <div className="field">
-            <label className="label" htmlFor="uid">{t('user_id')}</label>
+            <label className="label" htmlFor="uid">{t('login_user')}</label>
             <input className="input" id="uid" value={userId} onChange={(e) => { setUserId(e.target.value); setError(''); }}
               autoComplete="username" autoCapitalize="none" spellCheck={false} />
           </div>
           <div className="field">
-            <label className="label" htmlFor="pw">{t('password')}</label>
+            <label className="label" htmlFor="pw">{t('login_password')}</label>
             <input className="input" id="pw" type="password" value={password}
               onChange={(e) => { setPassword(e.target.value); setError(''); }} autoComplete="current-password" />
           </div>

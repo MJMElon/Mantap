@@ -21,14 +21,13 @@ export function WorkerDialog({ worker, estates, onClose, onSaved }: Props) {
 
   const [name, setName] = useState(worker?.name ?? '');
   const [userId, setUserId] = useState(worker ? toUserId(worker.email) : '');
-  const [password, setPassword] = useState('');
   const [picked, setPicked] = useState<string[]>(worker?.estates ?? []);
   const [access, setAccess] = useState<Record<string, Access>>(() =>
     Object.fromEntries([...STOCK_SECTIONS, ...MACHINERY_SECTIONS].map((s) => [s.id, stockAccess(worker?.permissions, s.id)])));
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
-  const snapshot = () => ({ name: name.trim(), userId: userId.trim(), password, picked: [...picked].sort(), access });
+  const snapshot = () => ({ name: name.trim(), userId: userId.trim(), picked: [...picked].sort(), access });
   const start0 = useRef('');
   useEffect(() => { start0.current = JSON.stringify(snapshot()); ref.current?.showModal(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   // Changes not saved yet: ask before closing (Cancel, ✕ or Esc)
@@ -43,11 +42,10 @@ export function WorkerDialog({ worker, estates, onClose, onSaved }: Props) {
   async function save() {
     setError('');
     if (!name.trim() || (isNew && !userId.trim())) { setError(t('need_name_id')); return; }
-    if (isNew && password.length < 6) { setError(t('pw_short')); return; }
     if (!picked.length) { setError(t('need_estate')); return; }
     setBusy(true);
     try {
-      if (isNew) await createWorker({ userId: userId.trim().toLowerCase(), name: name.trim(), password, estates: picked, access });
+      if (isNew) await createWorker({ userId: userId.trim().toLowerCase(), name: name.trim(), estates: picked, access });
       else await updateWorker(worker.id, { name: name.trim(), estates: picked, access });
       onSaved();
     } catch (e) {
@@ -72,14 +70,8 @@ export function WorkerDialog({ worker, estates, onClose, onSaved }: Props) {
           <label className="label" htmlFor="fId">{t('col_id')}</label>
           <input className="input" id="fId" value={userId} disabled={!isNew}
             onChange={(e) => setUserId(e.target.value)} autoCapitalize="none" spellCheck={false} />
+          <p className="muted small">{t('opp_user_id_hint')}</p>
         </div>
-        {isNew && (
-          <div className="row">
-            <label className="label" htmlFor="fPw">{t('new_password')}</label>
-            <input className="input" id="fPw" type="password" value={password}
-              onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" />
-          </div>
-        )}
         <div className="row">
           <span className="label">{t('estates')}</span>
           <div className="checks">

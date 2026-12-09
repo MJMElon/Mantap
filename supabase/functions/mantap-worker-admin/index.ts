@@ -386,17 +386,19 @@ Deno.serve(handler(async (req, body) => {
       const { data: existing } = await db.from(USERS_TABLE).select('id').eq('email', email).maybeSingle();
       if (existing) throw new ApiError('err_exists', 409);
       const newId = Date.now();
-      const pin = password(body.password);
+      // Workers sign in with their OPIS+ username + password (checked by OPISPRO), so a
+      // Mantap password is optional now (PORT's Worker list may still send one).
+      const pin = body.password ? password(body.password) : '';
       await write(db.from(USERS_TABLE).insert({
         id: newId,
         name: str(body.name),
         email,
-        password_hash: await sha256Hex(pin),
+        password_hash: pin ? await sha256Hex(pin) : '',
         estates: await estatesArg(body.estates, companyId),
         permissions: { __role: WORKER_ROLE, ...accessArg(body.access) },
         status: 'active',
       }));
-      await keepPin(newId, pin);
+      if (pin) await keepPin(newId, pin);
       return { ok: true };
     }
 

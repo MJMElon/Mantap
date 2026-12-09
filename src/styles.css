@@ -135,6 +135,17 @@ dialog::backdrop { background: rgba(15,23,42,.45); }
 .acc-r { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-top: 1px solid #f1f5f9; font-size: 14px; }
 .acc-r span { flex: 1; }
 .acc-r label { display: flex; align-items: center; gap: 4px; font-size: 12px; }
+.dlg-hx { display: flex; align-items: center; gap: 12px; }
+.dlg-hx span { flex: 1; }
+.x-btn { border: 0; background: #f1f5f9; border-radius: 8px; width: 32px; height: 32px; font-size: 15px; cursor: pointer; color: #334155; }
+.kv { margin: 0; font-size: 14px; }
+.kv .label { display: inline; }
+.mods .mod-g + .mod-g { border-top: 1px solid var(--line); }
+.mod-h { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 14px; }
+.mod-h label { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+.acc-r .sub-l { flex: 1; font-size: 14px; gap: 8px; cursor: pointer; padding-left: 22px; }
+.acc-r .lvl { font-size: 12px; padding: 4px 6px; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+.link-btn { border: 0; background: none; color: var(--green); font-weight: 700; font-size: 12px; cursor: pointer; text-decoration: underline; padding: 4px; }
 .demo { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 32px; align-items: start; }
 .demo h2 { margin: 0 0 6px; font-size: 20px; }
 .phone { width: 390px; height: 800px; border-radius: 48px; padding: 14px; background: #0f172a; box-shadow: 0 25px 60px rgba(15,23,42,.35); position: relative; }

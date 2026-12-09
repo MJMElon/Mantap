@@ -1,6 +1,6 @@
 import { assertEquals, assertRejects } from 'jsr:@std/assert@1';
 import { ApiError } from './common.ts';
-import { findWorker, oppCheck, type OppWorker, type WorkerLink } from './opp.ts';
+import { findWorker, oppCheck, type OppWorker, type WorkerLink, oppPlace } from './opp.ts';
 
 type Call = { url: string; init: RequestInit };
 function fake(status: number, body: unknown, calls: Call[] = []) {
@@ -63,6 +63,16 @@ Deno.test('first sign-in: same User ID (any letter case) is linked and saved', a
   const { link, saved } = store([{ id: 2, email: 'ahmad12@psms.app', oppId: '' }]);
   assertEquals(await findWorker(opp(1234, 'Ahmad12'), emailOf, link), 'ahmad12@psms.app');
   assertEquals(saved, [[2, '1234']]);
+});
+
+Deno.test('OPP company / location → Intranet company / location (by their Opispro IDs)', () => {
+  const cos = [{ id: 'A', name: 'Niah Plantation', opispro_id: '5' }, { id: 'B', name: 'Rait Sdn Bhd', opispro_id: '7', location_id: '30' }, { id: 'C', name: 'Old', opispro_id: '9', is_active: false }];
+  const locs = [{ company_id: 'A', name: 'Ulu Niah Estate', location_id: '17' }, { company_id: 'A', name: 'Batu Niah Nursery', location_id: '18' }, { company_id: 'B', name: 'X', location_id: '17' }];
+  assertEquals(oppPlace({ company_id: 5, location_id: 17 }, cos, locs), { companyId: 'A', estates: ['Ulu Niah Estate'] });
+  assertEquals(oppPlace({ company_id: 5, location_id: 99 }, cos, locs), { companyId: 'A', estates: ['Niah Plantation'] });
+  assertEquals(oppPlace({ company_id: 7, location_id: 30 }, cos, locs), { companyId: 'B', estates: ['Rait Sdn Bhd'] });
+  assertEquals(oppPlace({ company_id: 9, location_id: 1 }, cos, locs), null);
+  assertEquals(oppPlace({ company_id: null, location_id: 17 }, cos, locs), null);
 });
 
 Deno.test('not in Mantap yet: added as a new worker waiting for setup', async () => {

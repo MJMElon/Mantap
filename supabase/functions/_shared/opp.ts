@@ -95,6 +95,25 @@ export async function oppCheck(username: string, password: string, clientIp: str
 /** The worker's IP for OPISPRO's per-IP limit (first address of X-Forwarded-For). */
 export const clientIp = (req: Request) => (req.headers.get('x-forwarded-for') ?? '').split(',')[0].trim();
 
+// ---- Where an OPIS+ worker works, in the MJM Intranet ----------------------------------
+export interface MdCompany { id: string; name: string; opispro_id?: string | null; location_id?: string | null; is_active?: boolean }
+export interface MdLocation { company_id: string; name: string; location_id?: string | null; is_active?: boolean }
+const sameId = (a: unknown, b: unknown) => a != null && b != null && String(a).trim() !== '' && String(a).trim() === String(b).trim();
+
+/**
+ * The Mantap location (estate name) of an OPIS+ worker: the Intranet company whose Opispro ID is
+ * OPP's company_id, then its location whose Opispro Location ID is OPP's location_id. A company
+ * with one location (its Location ID on the company itself), or no matching location: the company
+ * name (Mantap's name for a company's own location). No company with that Opispro ID: [] (the
+ * admin sets the location by hand).
+ */
+export function oppPlace(opp: Pick<OppWorker, 'company_id' | 'location_id'>, companies: MdCompany[], locations: MdLocation[]): { companyId: string; estates: string[] } | null {
+  const co = companies.find((c) => c.is_active !== false && sameId(c.opispro_id, opp.company_id));
+  if (!co) return null;
+  const loc = locations.find((l) => l.company_id === co.id && l.is_active !== false && sameId(l.location_id, opp.location_id));
+  return { companyId: co.id, estates: [(loc?.name ?? co.name).trim()] };
+}
+
 // ---- Which Mantap worker an OPIS+ worker signs in to --------------------------------
 
 export interface WorkerLink {

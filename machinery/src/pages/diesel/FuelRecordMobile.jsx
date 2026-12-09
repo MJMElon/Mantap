@@ -355,9 +355,10 @@ function Camera({ shots, onDrop, fails, message, checking, onPhoto, onKeepUnchec
   const missing = SLOTS.filter((s) => !shots[s])
   return (
     <div className="mx-auto max-w-md space-y-3">
-      {/* The camera as it is: nothing to line up with */}
+      {/* The camera as it is: nothing to line up with. Kept short so the take-photo button fits on the screen
+          (the photo itself is the full camera picture). */}
       <div className="relative overflow-hidden rounded-2xl bg-black">
-        <video ref={video} playsInline muted autoPlay className={`block h-auto w-full ${live ? '' : 'hidden'}`} />
+        <video ref={video} playsInline muted autoPlay className={`block h-[45vh] max-h-[26rem] w-full object-cover ${live ? '' : 'hidden'}`} />
         {live === null && (
           <div className="flex h-72 items-center justify-center text-white">
             <Spinner className="h-8 w-8" />

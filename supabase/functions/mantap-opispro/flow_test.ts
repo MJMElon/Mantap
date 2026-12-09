@@ -61,7 +61,9 @@ function cbRequest(params: Record<string, string>, cookie: string | null) {
   return new Request(u, { headers: cookie ? { Cookie: `other=1; ${COOKIE_NAME}=${cookie}` } : {} });
 }
 const loc = (r: Response) => r.headers.get('Location')!;
-const errOf = (r: Response) => new URL(loc(r).replace('#', '?_h=')).searchParams.get('sso_error') ?? decodeURIComponent(loc(r).split('sso_error=')[1] ?? '');
+/** The app route's query (after #/m?) of a redirect. */
+const errQuery = (r: Response) => new URLSearchParams(loc(r).split('#')[1]?.split('?')[1] ?? '');
+const errOf = (r: Response) => errQuery(r).get('sso_error') ?? '';
 
 // ── start ─────────────────────────────────────────────────────────────
 Deno.test('start: redirects to OPIS PRO with PKCE S256, state and nonce', async () => {
@@ -190,7 +192,10 @@ Deno.test('callback: a person without Mantap access is turned away', async () =>
   const { value, saved } = await begin();
   const store = memoryStore([]);
   const f = fake(json({ id_token: await idToken({ nonce: saved.nonce }) }), (id) => resolveUser(id, store));
-  assertEquals(errOf(await callback(cbRequest({ code: 'C', state: saved.state }, value), cfg, f.deps)), 'err_opispro_no_access');
+  const r = await callback(cbRequest({ code: 'C', state: saved.state }, value), cfg, f.deps);
+  assertEquals(errOf(r), 'err_opispro_no_access');
+  // the reason and the OPIS PRO email that was checked, so the person can tell the admin
+  assertEquals([errQuery(r).get('why'), errQuery(r).get('who')], ['not_in_user_setting', 'aina@example.com']);
 });
 
 // ── which account (link.ts) ───────────────────────────────────────────

@@ -20,7 +20,11 @@ export function MobileLoginPage() {
   const [busy, setBusy] = useState(false);
   // Back from OPIS PRO with a problem (#/m?sso_error=err_opispro_…)
   const ssoError = params.get('sso_error') ?? '';
-  const [error, setError] = useState(params.has('inactive') ? t('err_inactive') : isTextKey(ssoError) ? t(ssoError) : '');
+  // OPIS PRO: why there is no access, and which OPIS PRO email was checked
+  const why = 'why_' + (params.get('why') ?? '');
+  const who = (params.get('who') ?? '').slice(0, 200);
+  const whyText = ssoError === 'err_opispro_no_access' && isTextKey(why) ? ' ' + t(why) + (who ? ` (${who})` : '') : '';
+  const [error, setError] = useState(params.has('inactive') ? t('err_inactive') : isTextKey(ssoError) ? t(ssoError) + whyText : '');
 
   // Show the message once: take it out of the address, so reopening the app later
   // (Safari / the home-screen app reopens the last address) does not show an old error again

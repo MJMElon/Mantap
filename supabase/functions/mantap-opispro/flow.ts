@@ -34,8 +34,11 @@ export type FlowError =
   | 'err_opispro_cancelled' | 'err_opispro_failed' | 'err_opispro_expired'
   | 'err_opispro_unreachable' | 'err_opispro_not_set_up' | 'err_opispro_no_access';
 
+/** Why an account has no access (shown to the person with the OPIS PRO email that was checked). */
+export type NoAccessWhy = 'no_email' | 'not_in_user_setting' | 'linked_other' | 'no_access_ticked' | 'no_company';
+
 export class OpisproError extends Error {
-  constructor(public code: FlowError, public logReason = '') { super(code); }
+  constructor(public code: FlowError, public logReason = '', public why?: NoAccessWhy, public email?: string) { super(code); }
 }
 
 /** The person OPIS PRO confirmed. */
@@ -118,7 +121,12 @@ function redirect(location: string, cookie: string): Response {
 }
 
 const appRoute = (cfg: Config, route: string) => cfg.appUrl.replace(/#.*$/, '') + '#' + route;
-export const errorUrl = (cfg: Config, code: FlowError) => appRoute(cfg, `/m?sso_error=${code}`);
+export const errorUrl = (cfg: Config, code: FlowError, why?: NoAccessWhy, email?: string) => {
+  const q = new URLSearchParams({ sso_error: code });
+  if (why) q.set('why', why);
+  if (email) q.set('who', email.slice(0, 200));
+  return appRoute(cfg, `/m?${q}`);
+};
 
 // ── Step 3: start ─────────────────────────────────────────────────────
 export async function start(url: URL, cfg: Config, deps: Pick<Deps, 'random' | 'now'>): Promise<Response> {
@@ -176,7 +184,7 @@ export async function callback(req: Request, cfg: Config, deps: Deps): Promise<R
   } catch (e) {
     const fe = e instanceof OpisproError ? e : new OpisproError('err_opispro_failed', 'unexpected: ' + (e instanceof Error ? e.name : 'error'));
     if (fe.logReason) log(`${fe.code}: ${fe.logReason}`);
-    return redirect(errorUrl(cfg, fe.code), clear);
+    return redirect(errorUrl(cfg, fe.code, fe.why, fe.why ? fe.email : undefined), clear);
   }
 }
 

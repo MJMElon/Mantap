@@ -9,8 +9,8 @@ The portal for estate workers.
     Stock access, reset password, deactivate).
   - **Worker Manage:** the worker list and each worker's profile, view only.
   - **Mobile View:** the phone app in a phone frame.
-- **Mobile app** (`#/m`): workers sign in with their User ID and password (or
-  arrive from MJM Intranet on a phone). They land on the Worker Portal home
+- **Mobile app** (`#/m`): workers sign in with their User ID and password, or
+  press **Sign in with OPIS PRO** (or arrive from MJM Intranet on a phone). They land on the Worker Portal home
   and tap **Stock**. More modules will be added later.
 
 - **Frontend:** React 18 + TypeScript + Vite, with React Router (hash routes).
@@ -59,6 +59,10 @@ supabase/
                                   5 wrong tries → 15-minute lock) and "me" refresh
   functions/mantap-worker-admin   worker list / create / update / reset password /
                                   status / delete (Super Admin only)
+  functions/mantap-sso            sign-in from MJM Intranet (?gw_token)
+  functions/mantap-opispro        Sign in with OPIS PRO (OpenID Connect + PKCE);
+                                  flow.ts = the steps, link.ts = which account,
+                                  flow_test.ts = tests
   migrations/                     mantap_login_attempts table
 ```
 
@@ -102,6 +106,57 @@ npm run build        # type-check + production build into dist/
      `INTRANET_MODULE_API_KEY` = that key.
 4. In MJM Intranet, open the Mantap module for the people who should see the
    icon. What they can do inside Mantap is set on Mantap's **User Access** page.
+
+## Staying signed in
+
+Once signed in (User ID + password, MJM Intranet or OPIS PRO), a phone stays
+signed in until the person presses **Sign out**. Each sign-in gives the phone a
+device key (table `mantap_device_tokens`, only its hash). When the phone's
+Supabase session runs out, the Mantap home page and the Stock page trade the key
+for a new session (`mantap-worker-auth` → `resume`). The server checks the person
+every time: a deactivated worker, or someone removed from User Setting, is signed
+out, and their keys stop working. Being offline never signs anyone out.
+Setup: run `supabase/migrations/20261208120000_mantap_device_tokens.sql` once.
+
+## Sign in with OPIS PRO
+
+The **Sign in with OPIS PRO** button on the mobile sign-in page (`#/m`) uses
+OPIS PRO's OpenID Connect sign-in (guide: "Sign in with OPIS PRO: Integration
+Guide"). The browser never sees the client secret or any OPIS PRO token:
+
+1. The button opens `…/functions/v1/mantap-opispro/start`, which saves new
+   random `state`, `nonce` and PKCE `code_verifier` values in a signed,
+   httpOnly cookie (10 minutes) and sends the person to OPIS PRO.
+2. OPIS PRO sends them back to `…/mantap-opispro/callback`. The function checks
+   `state`, exchanges the code, verifies the ID token (RS256 against OPIS PRO's
+   JWKS, `iss`, `aud`, `exp`, `nonce`), finds the Mantap account and returns the
+   browser to `#/opispro?h=<one-time code, 60 seconds>`.
+3. The app trades that code for its normal session (same as the Intranet sign-in).
+   Errors go back to `#/m` with a message.
+
+**Who can sign in:** a person in **User Setting** (web and/or mobile access) who
+also has Plantation Operation or Mantap companies from MJM Intranet or PORT →
+User Access. The first OPIS PRO sign-in links the account by email and saves the
+OPIS PRO user ID (`mantap_portal_users.opispro_user_id`); after that the account
+is found by that ID only. Their companies and locations are the same as with the
+Intranet sign-in. Signing out of Mantap does not sign them out of OPIS PRO.
+
+**Setup:**
+
+1. Ask the OPIS PRO admin to register Mantap: app name **Mantap**, scopes
+   `openid profile email`, internal system **yes**, callback URL
+   `https://pxzvayptwpvuvlenmdwp.supabase.co/functions/v1/mantap-opispro/callback`.
+2. Stock Supabase project → SQL Editor → run
+   `supabase/migrations/20261208100000_mantap_opispro_sso.sql`.
+3. Stock Supabase project → Edge Functions → **Secrets** → add
+   `OPISPRO_OAUTH_CLIENT_ID` and `OPISPRO_OAUTH_CLIENT_SECRET` (never in the
+   repository). Optional: `OPISPRO_ISSUER` (default `https://opispro.com`),
+   `OPISPRO_OAUTH_REDIRECT_URI` (default: the callback URL above),
+   `MANTAP_APP_URL` (default `https://mjmelon.github.io/Mantap/`),
+   `MANTAP_OPISPRO_COOKIE_KEY` (default: derived from the service key).
+4. Deploy (the "Deploy Supabase functions" workflow includes `mantap-opispro`).
+
+Tests (fake responses, no network): `deno test --node-modules-dir=none supabase/functions/mantap-opispro/`
 
 ## Adding a module
 

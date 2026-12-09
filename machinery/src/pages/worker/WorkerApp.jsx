@@ -5,12 +5,13 @@ import { IconBack, IconFuel, IconWarning, IconWrench } from '../../components/ic
 import { CompanyProvider, useCompany } from '../../lib/CompanyContext.jsx'
 import { useAuth } from '../../auth/AuthContext.jsx'
 import { usePerms } from '../../lib/perms.js'
-import { caseNo, caseSummary } from '../../lib/cases.js'
-import { listMachines, listMyCases } from '../../lib/cmms.js'
+import { caseNo, caseSummary, isRequest } from '../../lib/cases.js'
+import { listLatestUpdates, listMachines, listMyCases, listMyPendingRequests } from '../../lib/cmms.js'
 import { listLocations } from '../../lib/companies.js'
 import { SITE_LOCATION_EVENT, SITE_LOCATION_KEY, myStatus } from '../machinery/RepairMobile.jsx'
 import { WorkerPrefs, usePrefs, useT } from './prefs.jsx'
 import { MANTAP_HOME } from '../../lib/supabase.js'
+import OutboxBar from '../../components/OutboxBar.jsx'
 
 // Worker CMMS (/app): what site workers use on a phone. It lives in Mantap
 // (Mantap/machinery/, the Machinery card on the Mantap home page); it was moved
@@ -41,6 +42,7 @@ function Frame() {
   return (
     <div className={`wk flex min-h-[100dvh] w-full flex-col ${theme === 'dark' ? 'wk-dark' : ''}`}>
       <WorkerBar />
+      <OutboxBar />
       <PageHead />
       <main className="w-full flex-1 px-4 pb-10 pt-5">
         <Outlet />
@@ -62,6 +64,7 @@ function PageHead() {
     path === '/app' ? [t('Machinery'), null]
     : path === '/app/fuel' ? [t('Diesel Usage Record'), '/app']
     : path === '/app/service' ? [t('Machine Service & Maintenance'), '/app']
+    : path.startsWith('/app/request/') ? [t('Your request'), '/app/service']
     : path === '/app/breakdown' ? [type ? t(type) : t('Machinery breakdown'), type ? '/app/breakdown' : null]
     : null
   if (!head) return null
@@ -262,14 +265,59 @@ export function WorkerHome() {
   const t = useT()
   const w = useWorker()
   const navigate = useNavigate()
+  const pending = usePendingRequests(w.canService ? w.current : null, w.user)
   if (!w.ready) return <Loading />
   if (!w.current) return <Notice title={t('No company')} body={t('No company is set up for this app yet. Ask the office.')} />
   return (
     <div className="mx-auto max-w-md space-y-4">
+      <PendingRequests pending={pending} />
       <div className="grid grid-cols-2 gap-3 pt-2">
         <ModuleTile tone="green" Icon={IconFuel} title={t('Diesel Usage Record')} disabled={!w.canFuel} note={t('No access')} onClick={() => navigate('/app/fuel')} />
-        <ModuleTile tone="blue" Icon={IconWrench} title={t('Machine Service & Maintenance')} disabled={!w.canService} note={t('No access')} onClick={() => navigate('/app/service')} />
+        <ModuleTile tone="blue" Icon={IconWrench} title={t('Machine Service & Maintenance')} disabled={!w.canService} note={t('No access')} badge={pending.length} onClick={() => navigate('/app/service')} />
       </div>
+    </div>
+  )
+}
+
+// Requests still pending: a reminder on the Machinery start screen, each with
+// HQ's newest update; tap one for its status and to record the work done.
+function PendingRequests({ pending }) {
+  const t = useT()
+  const navigate = useNavigate()
+  const latest = useLatestUpdates(pending)
+  if (!pending.length) return null
+  return (
+    <div className="rounded-2xl border-2 border-amber-300 bg-amber-50 p-3">
+      <p className="mb-2 flex items-center gap-2 text-base font-bold text-amber-900">
+        <span className="flex h-7 min-w-7 items-center justify-center rounded-full bg-amber-500 px-2 text-sm text-white">{pending.length}</span>
+        {t('Pending requests')}
+      </p>
+      <ul className="space-y-2">
+        {pending.map((c) => {
+          const s = myStatus(c)
+          return (
+            <li key={c.id}>
+              <button onClick={() => navigate(`/app/request/${c.id}`)} className="block w-full rounded-xl bg-white p-3 text-left shadow-sm ring-1 ring-amber-200 active:bg-amber-100">
+              <span className="flex items-center justify-between gap-3">
+                <span className="min-w-0">
+                  <span className="block truncate text-base font-bold text-slate-900">
+                    {c.urgent && <span className="mr-1.5 rounded bg-red-600 px-1.5 py-0.5 text-xs font-bold text-white">{t('Urgent')}</span>}
+                    {caseNo(c)} · {c.machine_name || t('Machine')}
+                  </span>
+                  <span className="block truncate text-sm text-slate-600">
+                    {c.case_type === 'service_request' ? t('Service request') : t('Repair request')} · {shortDay(c.opened_at)}
+                  </span>
+                </span>
+                <Badge color={s.color} className="shrink-0 px-2.5 py-1 text-[13px] font-semibold">
+                  {t(s.label)}
+                </Badge>
+              </span>
+              <LatestUpdate a={latest.get(c.id)} />
+              </button>
+            </li>
+          )
+        })}
+      </ul>
     </div>
   )
 }
@@ -390,6 +438,14 @@ export function WorkerService() {
     load()
   }, [load])
   const machineById = useMemo(() => new Map(machines.map((m) => [m.id, m])), [machines])
+  // A request and the service / repair recorded for it are one case: show the
+  // request once, with the record's details under it.
+  const { rows, doneFor } = useMemo(() => {
+    const ids = new Set(mine.map((c) => c.id))
+    const doneFor = new Map()
+    for (const c of mine) if (c.request_id && ids.has(c.request_id)) doneFor.set(c.request_id, c)
+    return { rows: mine.filter((c) => !(c.request_id && ids.has(c.request_id))), doneFor }
+  }, [mine])
 
   if (!w.ready) return <Loading />
   if (!current) return <Notice title={t('No company')} body={t('No company is set up for this app yet. Ask the office.')} />
@@ -405,7 +461,7 @@ export function WorkerService() {
         <>
           <p className="pt-1 text-base font-semibold text-slate-700">{t('What do you want to record?')}</p>
           <Choice tone="blue" Icon={IconWarning} title={t('Request service & repair')} sub={t('Service when due · repair when the machine has a problem')} onClick={() => navigate('/app/repair/request')} />
-          <Choice tone="amber" Icon={IconWrench} title={t('In house service & repair')} sub={t('Done by our own people')} onClick={() => navigate('/app/repair/fixed')} />
+          <Choice tone="amber" Icon={IconWrench} title={t('In house service & repair')} sub={t('Done by our own people')} onClick={() => navigate('/app/repair/inhouse')} />
 
           <div className="rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-200">
             <p className="mb-1 text-sm font-semibold text-slate-600">{t('Your requests')}</p>
@@ -413,21 +469,34 @@ export function WorkerService() {
               <p className="py-4 text-center text-sm text-slate-400">{t('Nothing sent yet.')}</p>
             ) : (
               <ul className="divide-y divide-slate-100">
-                {mine.map((c) => {
+                {rows.map((c) => {
                   const s = myStatus(c)
+                  const done = doneFor.get(c.id)
                   return (
-                    <li key={c.id} className="flex items-center justify-between gap-3 py-2.5">
-                      <span className="min-w-0">
-                        <span className="block truncate text-base font-bold text-slate-900">
-                          {t('Case')} {caseNo(c)} · {c.machine_name || t('Machine')}
+                    <li key={c.id}>
+                      <button
+                        type="button"
+                        disabled={!isRequest(c)}
+                        onClick={() => navigate(`/app/request/${c.id}`)}
+                        className="flex w-full items-center justify-between gap-3 py-2.5 text-left enabled:active:bg-slate-50"
+                      >
+                        <span className="min-w-0">
+                          <span className="block truncate text-base font-bold text-slate-900">
+                            {t('Case')} {caseNo(c)} · {c.machine_name || t('Machine')}
+                          </span>
+                          <span className="block truncate text-sm text-slate-500">
+                            {caseSummary(c, machineById.get(c.machine_id)) || t('Request')} · {shortDay(c.opened_at)}
+                          </span>
+                          {done && (
+                            <span className="block truncate text-sm font-medium text-green-700">
+                              {t('Done')}: {caseSummary(done, machineById.get(done.machine_id)) || t('Recorded')} · {shortDay(done.opened_at)}
+                            </span>
+                          )}
                         </span>
-                        <span className="block truncate text-sm text-slate-500">
-                          {caseSummary(c, machineById.get(c.machine_id)) || t('Request')} · {shortDay(c.opened_at)}
-                        </span>
-                      </span>
-                      <Badge color={s.color} className="shrink-0 px-2.5 py-1 text-[13px] font-semibold">
-                        {t(s.label)}
-                      </Badge>
+                        <Badge color={s.color} className="shrink-0 px-2.5 py-1 text-[13px] font-semibold">
+                          {t(s.label)}
+                        </Badge>
+                      </button>
                     </li>
                   )
                 })}
@@ -464,15 +533,69 @@ function Choice({ tone, Icon, title, sub, onClick, disabled }) {
   )
 }
 
+// The newest update from HQ on each pending request (Map caseId → action).
+function useLatestUpdates(pending) {
+  const [map, setMap] = useState(new Map())
+  const key = pending.map((c) => c.id).join(',')
+  useEffect(() => {
+    if (!key) return
+    let active = true
+    listLatestUpdates(key.split(','))
+      .then((m) => active && setMap(m))
+      .catch(() => {})
+    return () => {
+      active = false
+    }
+  }, [key])
+  return map
+}
+
+// The newest update on a pending request, shown right on the reminder card.
+function LatestUpdate({ a }) {
+  const t = useT()
+  const at = a && new Date(a.created_at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+  if (!a) return <span className="mt-2 block rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-500">{t('No update from HQ yet.')}</span>
+  const title = a.kind === 'update' ? t('Update from HQ') : a.kind === 'sent' ? t('Sent to workshop {name}', { name: a.supplier_name || '' }) : a.kind === 'closed' ? t('Done') : t('Reopened')
+  return (
+    <span className="mt-2 block rounded-lg bg-brand-light px-3 py-2">
+      <span className="block text-xs font-semibold text-slate-600">
+        {title} · {at}
+      </span>
+      {a.kind === 'update' && a.body && <span className="mt-0.5 block whitespace-pre-wrap text-base text-slate-900">{a.body}</span>}
+    </span>
+  )
+}
+
 // A module on the start screen: just its icon and its name.
-function ModuleTile({ tone, Icon, title, onClick, disabled, note }) {
+// The worker's requests still pending (for the reminder on the start screen and the module).
+function usePendingRequests(company, user) {
+  const [rows, setRows] = useState([])
+  useEffect(() => {
+    if (!company || !user) return
+    let active = true
+    listMyPendingRequests(company.id, user.id)
+      .then((r) => active && setRows(r))
+      .catch(() => {})
+    return () => {
+      active = false
+    }
+  }, [company, user])
+  return rows
+}
+
+function ModuleTile({ tone, Icon, title, onClick, disabled, note, badge }) {
   return (
     <button
       onClick={onClick}
       disabled={disabled}
       title={disabled ? note : title}
-      className="flex min-h-[9.5rem] flex-col items-center justify-center gap-3 rounded-2xl border-2 border-slate-200 bg-white p-4 text-center shadow-sm active:border-brand active:bg-brand-light/30 disabled:bg-slate-100 disabled:opacity-50"
+      className="relative flex min-h-[9.5rem] flex-col items-center justify-center gap-3 rounded-2xl border-2 border-slate-200 bg-white p-4 text-center shadow-sm active:border-brand active:bg-brand-light/30 disabled:bg-slate-100 disabled:opacity-50"
     >
+      {badge > 0 && !disabled && (
+        <span className="absolute right-2 top-2 flex h-7 min-w-7 items-center justify-center rounded-full bg-amber-500 px-2 text-sm font-bold text-white" aria-label={`${badge}`}>
+          {badge}
+        </span>
+      )}
       <span className={`flex h-16 w-16 items-center justify-center rounded-2xl ${TONES[tone]}`}>
         <Icon width={34} height={34} />
       </span>

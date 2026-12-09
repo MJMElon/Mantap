@@ -2,14 +2,14 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useOutletContext } from 'react-router-dom';
 import type { PortalMe } from '../../lib/auth';
 import { useErrorText, useI18n } from '../../lib/i18n';
-import { STOCK_SECTIONS, stockAccess } from '../../lib/modules';
+import { MACHINERY_SECTIONS, STOCK_SECTIONS, stockAccess } from '../../lib/modules';
 import type { Worker } from '../../lib/types';
 import {
   removePortalUser, deleteWorker, listPortalUsers, listWorkers, resetWorkerPassword, setWorkerStatus, type PortalUser,
 } from '../../lib/workers';
 import { PortalUserDialog } from './PortalUserDialog';
 import { WorkerDialog } from './WorkerDialog';
-import { toUserId } from './WorkersPage';
+import { toUserId } from './format';
 
 /** User Setting: every account and its role.
  *   Admin  — MJM Intranet users; they arrive from the Intranet without a password
@@ -27,6 +27,8 @@ export function UserSettingPage() {
   const [q, setQ] = useState('');
   const [editingUser, setEditingUser] = useState<PortalUser | null | undefined>(undefined);
   const [editingWorker, setEditingWorker] = useState<Worker | null | undefined>(undefined);
+  const [toast, setToast] = useState('');
+  useEffect(() => { if (!toast) return; const id = setTimeout(() => setToast(''), 2200); return () => clearTimeout(id); }, [toast]);
 
   const load = useCallback(async () => {
     try {
@@ -83,14 +85,18 @@ export function UserSettingPage() {
                 <tr key={u.email}>
                   <td><strong>{u.name || '—'}</strong>{u.email === me.email && <span className="muted"> ({t('you')})</span>}</td>
                   <td>{u.email}</td>
-                  <td><span className="pill role-admin">{t('role_admin')}</span></td>
+                  <td>{u.added === false ? <span className="pill off">{t('not_added')}</span> : <span className="pill role-admin">{t('role_admin')}</span>}</td>
                   <td>{yesNo(u.web_access)}</td>
                   <td>{yesNo(u.mobile_access)}</td>
-                  <td>{u.mobile_access && u.estates.length ? u.estates.map((n) => <span key={n} className="pill est">{n}</span>) : <span className="muted">—</span>}</td>
+                  <td>
+                    {u.mobile_access && u.port_account ? <span className="muted small">{t('port_account_short')}</span>
+                      : u.mobile_access && u.estates.length ? u.estates.map((n) => <span key={n} className="pill est">{n}</span>) : <span className="muted">—</span>}
+                    {u.mobile_access && [...STOCK_SECTIONS, ...MACHINERY_SECTIONS].filter((x) => stockAccess(u.permissions, x.id) !== 'none').map((x) => <span key={x.id} className="pill" title={x.label[lang]}>{x.icon}</span>)}
+                  </td>
                   <td>
                     <div className="acts">
                       <button className="btn sm" type="button" onClick={() => setEditingUser(u)}>{t('edit')}</button>
-                      {u.email !== me.email && (
+                      {u.added !== false && u.email !== me.email && (
                         <button className="btn sm danger" type="button" onClick={() => confirm(t('confirm_remove')) && run(() => removePortalUser(u.email))}>{t('remove')}</button>
                       )}
                     </div>
@@ -124,7 +130,7 @@ export function UserSettingPage() {
               {workers !== null && workerList.length === 0 && <tr><td colSpan={7} className="muted">{t('no_workers')}</td></tr>}
               {workerList.map((w) => {
                 const active = w.status !== 'inactive';
-                const access = STOCK_SECTIONS.filter((x) => stockAccess(w.permissions, x.id) !== 'none');
+                const access = [...STOCK_SECTIONS, ...MACHINERY_SECTIONS].filter((x) => stockAccess(w.permissions, x.id) !== 'none');
                 return (
                   <tr key={w.id}>
                     <td><strong>{w.name}</strong></td>
@@ -158,11 +164,12 @@ export function UserSettingPage() {
 
       {editingUser !== undefined && (
         <PortalUserDialog user={editingUser} estates={estates} isSelf={editingUser?.email === me.email}
-          onClose={() => setEditingUser(undefined)} onSaved={() => { setEditingUser(undefined); load(); }} />
+          onClose={() => setEditingUser(undefined)} onSaved={() => { setEditingUser(undefined); setToast(t('saved')); load(); }} />
       )}
       {editingWorker !== undefined && (
-        <WorkerDialog worker={editingWorker} estates={estates} onClose={() => setEditingWorker(undefined)} onSaved={() => { setEditingWorker(undefined); load(); }} />
+        <WorkerDialog worker={editingWorker} estates={estates} onClose={() => setEditingWorker(undefined)} onSaved={() => { setEditingWorker(undefined); setToast(t('saved')); load(); }} />
       )}
+      {toast && <div className="toast-m" role="status">{toast}</div>}
     </section>
   );
 }

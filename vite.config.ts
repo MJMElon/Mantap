@@ -1,10 +1,38 @@
-import { defineConfig } from 'vite';
+import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
+import { createHash } from 'node:crypto';
+import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { join, relative } from 'node:path';
+
+/** Every file under a folder, as paths relative to it (forward slashes). */
+function filesIn(dir: string, root = dir): string[] {
+  return readdirSync(dir).flatMap((name) => {
+    const p = join(dir, name);
+    return statSync(p).isDirectory() ? filesIn(p, root) : [relative(root, p).split('\\').join('/')];
+  });
+}
+
+/** Writes /Mantap/sw.js (from sw/sw-template.js) with this build's files, so the app opens offline. */
+function offlineWorker(): Plugin {
+  return {
+    name: 'mantap-offline-worker',
+    apply: 'build',
+    enforce: 'post', // after the HTML pages are written, so they are in the list
+    generateBundle(_options, bundle) {
+      const built = Object.keys(bundle).filter((f) => !f.endsWith('.map'));
+      const extra = filesIn('public').filter((f) => f !== 'stock/sw.js' && !f.endsWith('.map'));
+      const assets = [...new Set([...built, ...extra])].sort();
+      const build = createHash('sha256').update(assets.join('\n')).update(readFileSync('sw/sw-template.js')).update(readFileSync('public/stock/index.html')).digest('hex').slice(0, 12);
+      const source = readFileSync('sw/sw-template.js', 'utf8').replace("'__BUILD__'", JSON.stringify(build)).replace('__ASSETS__', JSON.stringify(assets));
+      this.emitFile({ type: 'asset', fileName: 'sw.js', source });
+    },
+  };
+}
 
 // Published at https://mjmelon.github.io/Mantap/
 export default defineConfig({
   base: '/Mantap/',
-  plugins: [react()],
+  plugins: [react(), offlineWorker()],
   build: {
     sourcemap: false,
     // Two pages: the Mantap app, and Machinery (Worker CMMS phone screens) at /Mantap/machinery/

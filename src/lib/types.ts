@@ -30,5 +30,8 @@ export interface WorkerSession {
   /** The company shown on the Mantap home page; Stock reads it and tags saved records with it */
   company_id?: string;
   company_name?: string;
+  /** The person's companies, each with its own locations (Plantation Operation structure).
+   *  The menu picks a company first; estates then holds only that company's locations. */
+  companies?: { id: string; name: string; locations: string[] }[];
   preview?: boolean; // an Intranet / PORT person looking at the mobile app (not a worker account)
 }

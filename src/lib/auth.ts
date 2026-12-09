@@ -1,6 +1,7 @@
 import { SUPER_ADMIN_EMAIL, WORKER_SESSION_KEY } from './config';
 import { adminSupabase, callFunction, supabase } from './supabase';
 import type { WorkerSession } from './types';
+import { signOutWorkerMachinery } from './cmms';
 
 // ── Worker session (also read by the Stock module) ────────────────────
 export function getWorker(): WorkerSession | null {
@@ -23,12 +24,29 @@ export function previewWorkerFromAdmin(me: PortalMe): WorkerSession {
   if (!co && prev?.preview && prev.company_id) co = me.companies?.find((c) => c.id === prev.company_id) ?? null; // last company chosen here
   if (!co && me.companies?.length) co = { id: me.companies[0].id, name: me.companies[0].name };
   if (co) setPortCompany(co);
-  const locs = co ? (me.locations?.[co.id] ?? []).filter(Boolean) : [];
+  const locs = co ? (me.locations?.[co.id] ?? []).filter((l) => l && l.trim().toLowerCase() !== co!.name.trim().toLowerCase()) : [];
   const estates = locs.length ? locs : co ? [co.name] : [];
   const estate = prev?.preview && prev.company_id === co?.id && prev.estate && estates.includes(prev.estate) ? prev.estate : estates[0] ?? '';
-  const w: WorkerSession = { id: 0, email: me.email, name: me.name, estates, estate, ...(co ? { company_id: co.id, company_name: co.name } : {}), role: 'estate_user', permissions: {}, preview: true };
+  const w: WorkerSession = { id: 0, email: me.email, name: me.name, estates, estate, ...(co ? { company_id: co.id, company_name: co.name } : {}), role: 'estate_user', permissions: me.mobile_permissions ?? {}, preview: true,
+    companies: (me.companies ?? []).map((c) => ({ id: c.id, name: c.name, locations: (me.locations?.[c.id] ?? []).filter(Boolean) })) };
   localStorage.setItem(WORKER_SESSION_KEY, JSON.stringify(w));
   return w;
+}
+export type WorkerCompany = { id: string; name: string; locations: string[] };
+/** Switches the session to one of its companies: only that company's locations are kept as
+ *  estates (so Stock / Rainfall / Machinery can't save under another company's location). */
+export function pickWorkerCompany(id: string): WorkerSession | null {
+  const w = getWorker(); if (!w) return null;
+  const c = w.companies?.find((x) => x.id === id); if (!c) return w;
+  // Only real locations; the company's own name is not a location. No location: the
+  // company name (records are kept under it, as before), and the menu shows no Location row.
+  const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+  const locs = c.locations.filter((l) => l && !(c.name && same(l, c.name)));
+  const estates = locs.length ? locs : c.locations.length ? c.locations : c.id ? [c.name] : [];
+  const estate = w.company_id === c.id && w.estate && estates.includes(w.estate) ? w.estate : estates[0] ?? '';
+  setPortCompany(c.id ? { id: c.id, name: c.name } : null);
+  if (c.id && estate) { try { localStorage.setItem('port_location:' + c.id, estate); } catch { /* private mode */ } }
+  return updateWorker({ company_id: c.id || undefined, company_name: c.name || undefined, estates, estate });
 }
 /** Changes the worker / preview session in place (company or location picked in the menu). */
 export function updateWorker(patch: Partial<WorkerSession>): WorkerSession | null {
@@ -37,15 +55,75 @@ export function updateWorker(patch: Partial<WorkerSession>): WorkerSession | nul
   localStorage.setItem(WORKER_SESSION_KEY, JSON.stringify(n));
   return n;
 }
+// ── Stay signed in ────────────────────────────────────────────────────
+// Each sign-in gives this phone a device key. When the Supabase session runs out
+// (a phone left for weeks, or Stock and this page refreshing it at the same time),
+// resumeSession() trades the key for a new session, so people stay signed in until
+// they press Sign out. The server still checks them each time: a deactivated
+// worker, or someone removed from User Setting, is signed out.
+const DEVICE_KEY = 'mantap_device';
+const getDevice = () => { try { return localStorage.getItem(DEVICE_KEY); } catch { return null; } };
+function setDevice(d: string | undefined) { if (d) try { localStorage.setItem(DEVICE_KEY, d); } catch { /* private mode */ } }
+
+/** Codes that mean "this person may no longer be signed in" (anything else: try again later). */
+const ENDED = ['err_session_ended', 'err_inactive', 'err_no_portal_access', 'err_not_worker'];
+
+type ResumeResult = { session: SsoResult['session']; worker: WorkerSession | null; portal?: SsoResult['portal']; device?: string };
+let resuming: Promise<'ok' | 'ended' | 'offline'> | null = null;
+
+/** Signs this phone in again with its device key. 'ended' = must sign in again. */
+export function resumeSession(): Promise<'ok' | 'ended' | 'offline'> {
+  return (resuming ??= (async () => {
+    const device = getDevice();
+    if (!device) return 'ended' as const;
+    try {
+      const r = await callFunction<ResumeResult>(supabase, 'mantap-worker-auth', { action: 'resume', device });
+      if (r.portal) await applySso(r as SsoResult);
+      else if (r.worker) {
+        await supabase.auth.setSession(r.session);
+        setWorker(r.worker, getWorker());
+      }
+      return 'ok' as const;
+    } catch (e) {
+      const code = e instanceof Error ? e.message : '';
+      if (ENDED.includes(code)) { try { localStorage.removeItem(DEVICE_KEY); } catch { /* */ } return 'ended' as const; }
+      return 'offline' as const;
+    }
+  })().finally(() => { resuming = null; }));
+}
+
+/** A phone signed in before device keys existed gets one now (once). */
+export async function ensureDevice(): Promise<void> {
+  if (getDevice()) return;
+  for (const client of [adminSupabase, supabase]) {
+    const { data } = await client.auth.getSession();
+    if (!data.session) continue;
+    try {
+      const r = await callFunction<{ device: string }>(client, 'mantap-worker-auth', { action: 'device' });
+      setDevice(r.device);
+      return;
+    } catch { /* try the other sign-in */ }
+  }
+}
+
+/** Sign out pressed: this phone's device key stops working too. */
+export async function forgetDevice(): Promise<void> {
+  const device = getDevice();
+  try { localStorage.removeItem(DEVICE_KEY); } catch { /* */ }
+  if (device) await callFunction(supabase, 'mantap-worker-auth', { action: 'forget', device }).catch(() => {});
+}
+
 export async function signOutWorker() {
   localStorage.removeItem(WORKER_SESSION_KEY);
   sessionStorage.removeItem('opp_active_section');
+  await signOutWorkerMachinery();
   await supabase.auth.signOut({ scope: 'local' }).catch(() => {});
 }
 
 interface SignInResult {
   session: { access_token: string; refresh_token: string };
   worker: WorkerSession;
+  device?: string;
 }
 
 /** Signs in a worker or the Super Admin. Throws Error(textKey). */
@@ -64,6 +142,7 @@ export async function signIn(rawId: string, password: string): Promise<'worker' 
   const r = await callFunction<SignInResult>(supabase, 'mantap-worker-auth', { action: 'sign_in', userId: id, password });
   await supabase.auth.setSession(r.session);
   setWorker(r.worker, null);
+  setDevice(r.device);
   return 'worker';
 }
 
@@ -73,11 +152,22 @@ export async function refreshWorker(): Promise<WorkerSession | null> {
   const prev = getWorker();
   if (!prev) return null;
   try {
-    const r = await callFunction<{ worker: WorkerSession }>(supabase, 'mantap-worker-auth', { action: 'me' });
-    setWorker(r.worker, prev);
-    return getWorker();
+    const r = await callFunction<{ worker: WorkerSession; companies?: WorkerCompany[]; loose?: string[] }>(supabase, 'mantap-worker-auth', { action: 'me' });
+    // Locations grouped by company (no company link yet: one group without a company)
+    const companies: WorkerCompany[] = [...(r.companies ?? [])];
+    if (r.loose?.length) companies.push({ id: '', name: '', locations: r.loose });
+    if (!r.companies) { setWorker(r.worker, prev); return getWorker(); } // older server: as before
+    // Stay on the company picked before (and its location), if still allowed; else the first one
+    const co = (prev?.companies ? companies.find((c) => c.id === (prev.company_id ?? '')) : undefined)
+      ?? companies.find((c) => !!prev?.estate && c.locations.includes(prev.estate)) ?? companies[0];
+    setWorker({ ...r.worker, companies, ...(co?.id ? { company_id: co.id, company_name: co.name } : {}) }, prev);
+    return co ? pickWorkerCompany(co.id) : getWorker();
   } catch (e) {
     if (e instanceof Error && e.message === 'err_network') return prev; // offline: keep cached
+    // Session ran out or was refused: sign in again with the device key
+    const again = await resumeSession();
+    if (again === 'ok') return getWorker();
+    if (again === 'offline') return prev; // can't tell now: stay signed in
     await signOutWorker();
     return null;
   }
@@ -86,6 +176,7 @@ export async function refreshWorker(): Promise<WorkerSession | null> {
 // ── Sign-in from MJM Intranet (?gw_token=…) ──────────────────────────
 interface SsoResult {
   session: { access_token: string; refresh_token: string };
+  device?: string;
   portal: { email: string; name: string; web: boolean; mobile: boolean };
   worker: WorkerSession | null;
 }
@@ -102,13 +193,31 @@ export function takeIntranetToken(): string | null {
 
 /** Redeems the Intranet token. Web access → admin session; mobile access → worker session. */
 export async function signInFromIntranet(token: string): Promise<SsoResult['portal']> {
-  const r = await callFunction<SsoResult>(supabase, 'mantap-sso', { token });
+  return applySso(await callFunction<SsoResult>(supabase, 'mantap-sso', { token }));
+}
+
+/** Stores a single sign-in result (Intranet or OPIS PRO). */
+async function applySso(r: SsoResult): Promise<SsoResult['portal']> {
+  setDevice(r.device);
   if (r.portal.web) await adminSupabase.auth.setSession(r.session);
   if (r.portal.mobile && r.worker) {
     await supabase.auth.setSession(r.session);
     setWorker(r.worker, getWorker());
   }
   return r.portal;
+}
+
+// ── Sign in with OPIS PRO (#/opispro?h=…) ────────────────────────────
+/** Only a path inside this app, so the sign-in can't send anyone to another site. */
+export function safeNext(next: string | null): string {
+  const s = (next ?? '').trim();
+  if (!s || s.length > 200 || s.includes('//') || s.includes('\\')) return '';
+  return /^\/(m|portal)(\/[A-Za-z0-9_\-/]*)?(\?[A-Za-z0-9_\-=&]*)?$/.test(s) ? s : '';
+}
+
+/** Trades the one-time code from the mantap-opispro callback for this app's session. */
+export async function signInFromOpispro(h: string): Promise<SsoResult['portal']> {
+  return applySso(await callFunction<SsoResult>(supabase, 'mantap-opispro', { action: 'redeem', h }));
 }
 
 // ── Arriving from Plantation Operation (PORT) ────────────────────────
@@ -146,7 +255,11 @@ export async function takePortSession(): Promise<boolean> {
 }
 
 // ── Web portal (Super Admin or Intranet user with web access) ─────────
-export interface PortalMe { email: string; name: string; isSuper: boolean; companies?: { id: string; name: string }[]; locations?: Record<string, string[]> }
+export interface PortalMe {
+  email: string; name: string; isSuper: boolean; companies?: { id: string; name: string }[]; locations?: Record<string, string[]>;
+  /** The mobile modules set for this person in User Setting (null = not set: everything) */
+  mobile_permissions?: Record<string, unknown> | null;
+}
 
 /** Returns who is signed in to the web portal, or null. */
 export async function portalMe(): Promise<PortalMe | null> {

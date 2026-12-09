@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { useErrorText, useI18n } from '../../lib/i18n';
-import { STOCK_SECTIONS, stockAccess } from '../../lib/modules';
+import { MACHINERY_SECTIONS, STOCK_SECTIONS, stockAccess } from '../../lib/modules';
 import type { Access, Worker } from '../../lib/types';
 import { createWorker, updateWorker } from '../../lib/workers';
-import { toUserId } from './WorkersPage';
+import { toUserId } from './format';
+import { MobileModules } from './MobileModules';
 
 interface Props {
   worker: Worker | null; // null = new worker
@@ -12,10 +13,8 @@ interface Props {
   onSaved: () => void;
 }
 
-const LEVELS: Access[] = ['none', 'view', 'edit'];
-
 export function WorkerDialog({ worker, estates, onClose, onSaved }: Props) {
-  const { t, lang } = useI18n();
+  const { t } = useI18n();
   const errorText = useErrorText();
   const ref = useRef<HTMLDialogElement>(null);
   const isNew = worker === null;
@@ -25,11 +24,18 @@ export function WorkerDialog({ worker, estates, onClose, onSaved }: Props) {
   const [password, setPassword] = useState('');
   const [picked, setPicked] = useState<string[]>(worker?.estates ?? []);
   const [access, setAccess] = useState<Record<string, Access>>(() =>
-    Object.fromEntries(STOCK_SECTIONS.map((s) => [s.id, stockAccess(worker?.permissions, s.id)])));
+    Object.fromEntries([...STOCK_SECTIONS, ...MACHINERY_SECTIONS].map((s) => [s.id, stockAccess(worker?.permissions, s.id)])));
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
-  useEffect(() => { ref.current?.showModal(); }, []);
+  const snapshot = () => ({ name: name.trim(), userId: userId.trim(), password, picked: [...picked].sort(), access });
+  const start0 = useRef('');
+  useEffect(() => { start0.current = JSON.stringify(snapshot()); ref.current?.showModal(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  // Changes not saved yet: ask before closing (Cancel, ✕ or Esc)
+  function askClose() {
+    if (JSON.stringify(snapshot()) !== start0.current && !confirm(t('discard_q'))) return;
+    ref.current?.close();
+  }
 
   const toggleEstate = (n: string) =>
     setPicked((p) => (p.includes(n) ? p.filter((x) => x !== n) : [...p, n]));
@@ -52,8 +58,11 @@ export function WorkerDialog({ worker, estates, onClose, onSaved }: Props) {
   }
 
   return (
-    <dialog ref={ref} onClose={onClose}>
-      <div className="dlg-h">{isNew ? t('add_worker') : `${t('edit')} · ${worker.name}`}</div>
+    <dialog ref={ref} onClose={onClose} onCancel={(e) => { e.preventDefault(); askClose(); }}>
+      <div className="dlg-h dlg-hx">
+        <span>{isNew ? t('add_worker') : t('edit_access_for').replace('{name}', worker.name)}</span>
+        <button className="x-btn" type="button" aria-label={t('close')} onClick={askClose}>✕</button>
+      </div>
       <div className="dlg-b">
         <div className="row">
           <label className="label" htmlFor="fName">{t('full_name')}</label>
@@ -82,27 +91,13 @@ export function WorkerDialog({ worker, estates, onClose, onSaved }: Props) {
           </div>
         </div>
         <div className="row">
-          <span className="label">{t('module_access')}</span>
-          <div className="acc">
-            <div className="acc-h">📦 {lang === 'ms' ? 'Stok' : 'Stock'}</div>
-            {STOCK_SECTIONS.map((s) => (
-              <div key={s.id} className="acc-r">
-                <span>{s.icon} {s.label[lang]}</span>
-                {LEVELS.map((v) => (
-                  <label key={v}>
-                    <input type="radio" name={`acc_${s.id}`} value={v} checked={access[s.id] === v}
-                      onChange={() => setAccess((a) => ({ ...a, [s.id]: v }))} />
-                    {' '}{t(v === 'edit' ? 'edit_access' : v)}
-                  </label>
-                ))}
-              </div>
-            ))}
-          </div>
+          <span className="label">{t('mobile_modules')}</span>
+          <MobileModules access={access} setAccess={setAccess} />
         </div>
         <p className="err">{error}</p>
       </div>
       <div className="dlg-f">
-        <button className="btn" type="button" onClick={() => ref.current?.close()}>{t('cancel')}</button>
+        <button className="btn" type="button" onClick={askClose}>{t('cancel')}</button>
         <button className="btn primary" type="button" id="dlgSave" onClick={save} disabled={busy}>{busy ? t('saving') : t('save')}</button>
       </div>
     </dialog>

@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
+import { supabase } from './supabase';
 
 // Machinery data lives in the CMMS 2 (Machinery Portal) project, not Mantap's own.
 // The person is signed in there through MJM Intranet; the sign-in is kept under the
@@ -17,15 +18,64 @@ export async function cmmsSignedIn(): Promise<boolean> {
   try { const { data } = await cmms().auth.getSession(); return !!data.session; } catch { return false; }
 }
 
-/** The machines of the Mantap company and location (matched by Intranet id or name). null = not signed in to CMMS 2. */
-export async function cmmsMachinesFor(company: { id: string; name: string }, location: string): Promise<CmmsMachine[] | null> {
+// ── Mantap worker logins (User ID + password) ────────────────────────
+// CMMS 2's mantap-login checks the worker with Plantation Operation and, if a
+// Machinery switch is on in MANTAP User Setting, signs them in to CMMS 2 with
+// only those rights. Their CMMS 2 login has this e-mail:
+const workerEmail = (workerId: number) => `mantap-${workerId}@workers.mantap.app`;
+
+/** Signs the worker in to / out of Machinery to match MANTAP User Setting. true = Machinery can be used. */
+export async function syncWorkerMachinery(workerId: number): Promise<boolean> {
+  const { data } = await supabase.auth.getSession();
+  const token = data.session?.access_token;
+  if (!token) return false;
+  const db = cmms();
+  const { data: cur } = await db.auth.getSession();
+  const mine = cur.session?.user?.email === workerEmail(workerId);
+  try {
+    const res = await fetch(`${CMMS_URL}/functions/v1/mantap-login`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', apikey: CMMS_ANON, authorization: `Bearer ${CMMS_ANON}` },
+      body: JSON.stringify({ token, session: !mine }),
+    });
+    const r = (await res.json().catch(() => ({}))) as { access?: boolean; token_hash?: string };
+    if (!res.ok) return mine; // not reachable now: keep what is there
+    if (!r.access) { if (cur.session) await db.auth.signOut({ scope: 'local' }).catch(() => {}); return false; }
+    if (r.token_hash) {
+      const { error } = await db.auth.verifyOtp({ token_hash: r.token_hash, type: 'magiclink' });
+      if (error) return false;
+    }
+    return true;
+  } catch {
+    return mine;
+  }
+}
+
+/** Signs a worker login out of Machinery (never an Intranet person's own CMMS 2 sign-in). */
+export async function signOutWorkerMachinery() {
+  try {
+    const db = cmms();
+    const { data } = await db.auth.getSession();
+    if (data.session?.user?.email?.endsWith('@workers.mantap.app')) await db.auth.signOut({ scope: 'local' });
+  } catch { /* nothing to do */ }
+}
+
+/** The machines of the Mantap company and location (matched by Intranet id or name). null = not signed in to CMMS 2.
+ *  company null = a worker login: their own company in CMMS 2. */
+export async function cmmsMachinesFor(company: { id: string; name: string } | null, location: string): Promise<CmmsMachine[] | null> {
   if (!(await cmmsSignedIn())) return null;
   const db = cmms();
   type Co = { id: string; code: string | null; name: string | null; short_name: string | null; intranet_id: string | null };
   type Loc = { id: string; name: string | null; short_name: string | null; intranet_id: string | null };
   const { data: cosRaw } = await db.from('machinery_companies').select('id, code, name, short_name, intranet_id');
   const cos = (cosRaw ?? []) as unknown as Co[];
-  const co = cos.find((c) => key(c.intranet_id) === key(company.id)) || cos.find((c) => [c.name, c.short_name, c.code].map(key).includes(key(company.name)));
+  let co: Co | undefined;
+  if (company) co = cos.find((c) => key(c.intranet_id) === key(company.id)) || cos.find((c) => [c.name, c.short_name, c.code].map(key).includes(key(company.name)));
+  else {
+    const { data: w } = await db.from('machinery_mantap_workers').select('company_id').maybeSingle();
+    const id = (w as { company_id?: string | null } | null)?.company_id;
+    co = cos.find((c) => c.id === id);
+  }
   if (!co) return [];
   const [{ data: locsRaw }, { data: machines }] = await Promise.all([
     db.from('machinery_company_locations').select('id, name, short_name, intranet_id').eq('company_id', co.id),

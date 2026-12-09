@@ -1,6 +1,6 @@
 {
-  "name": "Mantap Worker Portal",
-  "short_name": "Mantap",
+  "name": "MANTAP",
+  "short_name": "MANTAP",
   "description": "Worker portal for estate work modules",
   "start_url": "./",
   "display": "standalone",

@@ -1,6 +1,6 @@
 // Worker Portal web admin. Callers: the Stock Super Admin, or an MJM Intranet
 // user with web access in Mantap's User Access list (mantap_portal_users).
-// Workers: list, create, update, set_details, reset_password, set_status, delete.
+// Workers: list, create, update, worker_access, set_details, reset_password, set_status, delete.
 // User Access: whoami, portal_list, portal_save, portal_remove.
 import {
   ApiError, callerEmail, lockPin, unlockPin, getPortalUser, handler, roleOf, serviceClient, sha256Hex, STOCK_ITEMS,
@@ -314,7 +314,8 @@ Deno.serve(handler(async (req, body) => {
           }).filter((p: Record<string, unknown>) => !given || given.has(String(p.email).toLowerCase()) || inScope(byEmail.get(p.email as string)?.estates, scope)),
           // Everyone else with Plantation Operation access in this company (or in the caller's companies): Edit adds them
           ...people.filter((x) => !added.has(x.email)).map((x) => ({
-            email: x.email, name: x.name, web_access: false, mobile_access: false, estates: [], permissions: {}, added: false, port_account: x.portAccount,
+            // MJM Intranet already gave them Plantation Operation / Mantap: Web is on unless turned off here
+            email: x.email, name: x.name, web_access: true, mobile_access: false, estates: [], permissions: {}, added: false, port_account: x.portAccount,
           })),
         ],
         estates: await scopeEstates(companyId),
@@ -403,6 +404,14 @@ Deno.serve(handler(async (req, body) => {
       return write(db.from(USERS_TABLE).update({
         name: str(body.name), estates: mergeEstates(w.estates, await estatesArg(body.estates, companyId), scope), permissions,
       }).eq('id', w.id));
+    }
+
+    case 'worker_access': {
+      // PORT → User Access → OPP Workers: only the mobile modules and the Web tick
+      const w = await mine(body.id);
+      const permissions: Record<string, unknown> = { ...(w.permissions ?? {}), ...accessArg(body.access), __role: WORKER_ROLE };
+      if (body.web === true) permissions.__web = true; else delete permissions.__web;
+      return write(db.from(USERS_TABLE).update({ permissions }).eq('id', w.id));
     }
 
     case 'set_details': {

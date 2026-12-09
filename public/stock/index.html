@@ -1214,7 +1214,22 @@
 <script>
 // APP_BUILD is checked by the auto-refresh guard below.
 // Bump this string whenever code is deployed to force stale cached pages to reload.
-var APP_BUILD = '20261208-126';
+var APP_BUILD = '20261209-127';
+// Mantap: toFixed rounds the binary value, so 1.825 (stored as 1.82499…) became "1.82".
+// Round the decimal value instead (half away from zero): 1.825 → "1.83", 0.125 → "0.13".
+(function () {
+    var orig = Number.prototype.toFixed;
+    if (orig._mtp) return;
+    var fixed = function (digits) {
+        var n = Number(this), d = Math.max(0, Math.min(20, digits | 0));
+        if (!isFinite(n) || Math.abs(n) >= 1e15) return orig.call(n, d);
+        var r = Number(Math.round(Number(Math.abs(n) + 'e' + d)) + 'e-' + d);
+        if (!isFinite(r)) return orig.call(n, d);
+        return orig.call(n < 0 ? -r : r, d);
+    };
+    fixed._mtp = true;
+    Number.prototype.toFixed = fixed;
+})();
 (function () {
     var _vr = window.location.search.indexOf('_vr') !== -1;
     // Legacy guard: very old cached pages have no APP_BUILD at all.

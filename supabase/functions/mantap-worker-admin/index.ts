@@ -191,20 +191,29 @@ async function authorize(req: Request, companyId: string | null = null) {
   throw new ApiError('err_forbidden', 403);
 }
 
-/** Intranet user with mobile access ↔ a linked port_users worker row (same email, no password). */
-async function syncMobileWorker(email: string, name: string, mobile: boolean, estates: string[] | null, access: Record<string, string>) {
+/**
+ * Intranet user with mobile access ↔ a linked port_users worker row (same email, no password).
+ * An email that already has a Plantation Operation (PORT) account (HQ / admin) gets no worker
+ * row: that account is left as it is, and on the phone the person opens the Mantap mobile view
+ * with their Plantation Operation companies (needs Web). Returns true for such an email.
+ */
+async function syncMobileWorker(email: string, name: string, mobile: boolean, web: boolean, estates: string[] | null, access: Record<string, string>): Promise<boolean> {
   const db = serviceClient();
   const { data } = await db.from(USERS_TABLE).select(PUBLIC_COLUMNS).eq('email', email).maybeSingle();
   const row = data as UserRow | null;
-  if (row && roleOf(row) !== WORKER_ROLE) throw new ApiError('err_exists', 409); // already an HQ / other account
+  if (row && roleOf(row) !== WORKER_ROLE) {
+    if (mobile && !web) throw new ApiError('err_port_account_web', 409);
+    return true;
+  }
   if (!mobile) {
     if (row) await write(db.from(USERS_TABLE).update({ status: 'inactive' }).eq('id', row.id));
-    return;
+    return false;
   }
   if (!estates) throw new ApiError('err_invalid');
   const permissions = { ...(row?.permissions ?? {}), ...access, __role: WORKER_ROLE };
   if (row) await write(db.from(USERS_TABLE).update({ name, estates, permissions, status: 'active' }).eq('id', row.id));
   else await write(db.from(USERS_TABLE).insert({ id: Date.now(), name, email, password_hash: '', estates, permissions, status: 'active' }));
+  return false;
 }
 
 /** Keeps the locked, readable copy of a worker's PIN (needs the 20261130 SQL; skipped before it). */
@@ -274,16 +283,17 @@ Deno.serve(handler(async (req, body) => {
         const { data: before } = await db.from(USERS_TABLE).select('estates').eq('email', email).maybeSingle();
         estates = mergeEstates((before as { estates?: string[] } | null)?.estates, await estatesArg(body.estates, companyId), scope);
       }
-      await syncMobileWorker(email, name || email, mobile, estates, accessArg(body.access));
-      return write(db.from('mantap_portal_users').upsert({
+      const portAccount = await syncMobileWorker(email, name || email, mobile, web, estates, accessArg(body.access));
+      await write(db.from('mantap_portal_users').upsert({
         email, name, web_access: web, mobile_access: mobile, updated_at: new Date().toISOString(),
       }));
+      return { ok: true, portAccount: portAccount && mobile };
     }
 
     case 'portal_remove': {
       const email = str(body.email, 200).toLowerCase();
       if (email === me.email) throw new ApiError('err_forbidden', 403);
-      await syncMobileWorker(email, '', false, null, {});
+      await syncMobileWorker(email, '', false, false, null, {});
       return write(db.from('mantap_portal_users').delete().eq('email', email));
     }
 

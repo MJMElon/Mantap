@@ -40,7 +40,9 @@ export function PortalUserDialog({ user, estates, isSelf, onClose, onSaved }: Pr
     if (mobile && !picked.length) { setError(t('need_estate')); return; }
     setBusy(true);
     try {
-      await savePortalUser({ email: e, name: name.trim(), web, mobile, estates: picked, access });
+      const r = await savePortalUser({ email: e, name: name.trim(), web, mobile, estates: picked, access });
+      // An email with a Plantation Operation account: no separate worker login is made for it
+      if (r.portAccount) alert(t('port_account_saved'));
       onSaved();
     } catch (ex) {
       setError(errorText(ex));

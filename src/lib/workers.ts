@@ -39,6 +39,6 @@ export interface PortalUser {
 export const listPortalUsers = () => call<{ users: PortalUser[]; estates: string[] }>({ action: 'portal_list' });
 
 export const savePortalUser = (u: { email: string; name: string; web: boolean; mobile: boolean; estates: string[]; access: Record<string, string> }) =>
-  call<{ ok: true }>({ action: 'portal_save', ...u });
+  call<{ ok: true; portAccount?: boolean }>({ action: 'portal_save', ...u });
 
 export const removePortalUser = (email: string) => call<{ ok: true }>({ action: 'portal_remove', email });

@@ -1205,6 +1205,12 @@
     .sw-col-del{color:#0F766E;font-weight:600;}
     @media(max-width:680px){.sw-po-header{flex-direction:column;}.sw-entry-grid{grid-template-columns:1fr!important;}}
     </style>
+<style>
+/* Phones: 16px text in every field, so an iPhone does not zoom in each time one is tapped */
+@media (max-width: 768px) {
+    input:not([type=checkbox]):not([type=radio]):not([type=range]), select, textarea { font-size: 16px !important; }
+}
+</style>
 </head>
 <body>
 <!-- Pre-auth flash prevention: hide the login overlay immediately (synchronous,

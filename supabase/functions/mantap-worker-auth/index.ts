@@ -122,14 +122,29 @@ Deno.serve(handler(async (req, body) => {
     if (!email) throw new ApiError('err_forbidden', 401);
     const row = await loadWorker(email).catch(() => { throw new ApiError('err_inactive', 403); });
     assertUsable(row);
-    // The worker's company (MJM Intranet company id) from their location, for Machinery (CMMS 2 mantap-login)
-    let company_id: string | null = null;
+    // The worker's locations grouped by company (as in Plantation Operation: company, then its
+    // locations), so the phone picks a company first and only shows that company's locations.
+    // company_id (first company) is kept for older pages and Machinery (CMMS 2 mantap-login).
+    const companies: { id: string; name: string; locations: string[] }[] = [];
+    const loose: string[] = [];
     if (row.estates?.length) {
-      const { data: ec } = await serviceClient().from('port_estate_company').select('estate, company_id').in('estate', row.estates);
-      const hit = row.estates.map((e) => (ec ?? []).find((x: { estate: string; company_id: string | null }) => x.estate === e && x.company_id)).find(Boolean);
-      company_id = (hit as { company_id?: string } | undefined)?.company_id ?? null;
+      const db = serviceClient();
+      const { data: ec } = await db.from('port_estate_company').select('estate, company_id').in('estate', row.estates);
+      const coOf = new Map(((ec ?? []) as { estate: string; company_id: string | null }[]).filter((x) => x.company_id).map((x) => [x.estate, x.company_id!]));
+      const ids = [...new Set(row.estates.map((e) => coOf.get(e)).filter(Boolean))] as string[];
+      const { data: cos } = ids.length ? await db.from('port_companies').select('id, name').in('id', ids) : { data: [] };
+      const nameOf = new Map(((cos ?? []) as { id: string; name: string }[]).map((c) => [c.id, c.name]));
+      for (const e of row.estates) {
+        const id = coOf.get(e);
+        if (!id) { loose.push(e); continue; }
+        let c = companies.find((x) => x.id === id);
+        if (!c) { c = { id, name: nameOf.get(id) ?? '', locations: [] }; companies.push(c); }
+        if (!c.locations.includes(e)) c.locations.push(e);
+      }
+      companies.sort((a, b) => a.name.localeCompare(b.name));
     }
-    return { worker: toWorkerSession(row), company_id };
+    const company_id = companies[0]?.id ?? null;
+    return { worker: toWorkerSession(row), company_id, companies, loose };
   }
 
   throw new ApiError('err_invalid');

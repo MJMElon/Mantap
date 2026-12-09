@@ -27,9 +27,22 @@ export function previewWorkerFromAdmin(me: PortalMe): WorkerSession {
   const locs = co ? (me.locations?.[co.id] ?? []).filter(Boolean) : [];
   const estates = locs.length ? locs : co ? [co.name] : [];
   const estate = prev?.preview && prev.company_id === co?.id && prev.estate && estates.includes(prev.estate) ? prev.estate : estates[0] ?? '';
-  const w: WorkerSession = { id: 0, email: me.email, name: me.name, estates, estate, ...(co ? { company_id: co.id, company_name: co.name } : {}), role: 'estate_user', permissions: me.mobile_permissions ?? {}, preview: true };
+  const w: WorkerSession = { id: 0, email: me.email, name: me.name, estates, estate, ...(co ? { company_id: co.id, company_name: co.name } : {}), role: 'estate_user', permissions: me.mobile_permissions ?? {}, preview: true,
+    companies: (me.companies ?? []).map((c) => ({ id: c.id, name: c.name, locations: (me.locations?.[c.id] ?? []).filter(Boolean) })) };
   localStorage.setItem(WORKER_SESSION_KEY, JSON.stringify(w));
   return w;
+}
+export type WorkerCompany = { id: string; name: string; locations: string[] };
+/** Switches the session to one of its companies: only that company's locations are kept as
+ *  estates (so Stock / Rainfall / Machinery can't save under another company's location). */
+export function pickWorkerCompany(id: string): WorkerSession | null {
+  const w = getWorker(); if (!w) return null;
+  const c = w.companies?.find((x) => x.id === id); if (!c) return w;
+  const estates = c.locations.length ? c.locations : c.id ? [c.name] : [];
+  const estate = w.company_id === c.id && w.estate && estates.includes(w.estate) ? w.estate : estates[0] ?? '';
+  setPortCompany(c.id ? { id: c.id, name: c.name } : null);
+  if (c.id && estate) { try { localStorage.setItem('port_location:' + c.id, estate); } catch { /* private mode */ } }
+  return updateWorker({ company_id: c.id || undefined, company_name: c.name || undefined, estates, estate });
 }
 /** Changes the worker / preview session in place (company or location picked in the menu). */
 export function updateWorker(patch: Partial<WorkerSession>): WorkerSession | null {
@@ -135,9 +148,16 @@ export async function refreshWorker(): Promise<WorkerSession | null> {
   const prev = getWorker();
   if (!prev) return null;
   try {
-    const r = await callFunction<{ worker: WorkerSession }>(supabase, 'mantap-worker-auth', { action: 'me' });
-    setWorker(r.worker, prev);
-    return getWorker();
+    const r = await callFunction<{ worker: WorkerSession; companies?: WorkerCompany[]; loose?: string[] }>(supabase, 'mantap-worker-auth', { action: 'me' });
+    // Locations grouped by company (no company link yet: one group without a company)
+    const companies: WorkerCompany[] = [...(r.companies ?? [])];
+    if (r.loose?.length) companies.push({ id: '', name: '', locations: r.loose });
+    if (!r.companies) { setWorker(r.worker, prev); return getWorker(); } // older server: as before
+    // Stay on the company picked before (and its location), if still allowed; else the first one
+    const co = (prev?.companies ? companies.find((c) => c.id === (prev.company_id ?? '')) : undefined)
+      ?? companies.find((c) => !!prev?.estate && c.locations.includes(prev.estate)) ?? companies[0];
+    setWorker({ ...r.worker, companies, ...(co?.id ? { company_id: co.id, company_name: co.name } : {}) }, prev);
+    return co ? pickWorkerCompany(co.id) : getWorker();
   } catch (e) {
     if (e instanceof Error && e.message === 'err_network') return prev; // offline: keep cached
     // Session ran out or was refused: sign in again with the device key

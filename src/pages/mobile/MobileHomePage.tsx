@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { LangToggle } from '../../components/LangToggle';
-import { ensureDevice, forgetDevice, getWorker, portalMeOrDenied, portCompany, previewWorkerFromAdmin, refreshWorker, resumeSession, setPortCompany, signOutAdmin, signOutWorker, updateWorker, type PortalMe } from '../../lib/auth';
+import { ensureDevice, forgetDevice, getWorker, portalMeOrDenied, portCompany, previewWorkerFromAdmin, pickWorkerCompany, refreshWorker, resumeSession, setPortCompany, signOutAdmin, signOutWorker, updateWorker, type PortalMe } from '../../lib/auth';
 import { useI18n } from '../../lib/i18n';
 import { MODULES, machineryOn } from '../../lib/modules';
 import { syncWorkerMachinery } from '../../lib/cmms';
@@ -69,7 +69,13 @@ export function MobileHomePage() {
     if (JSON.stringify(perms) !== JSON.stringify(worker.permissions ?? {})) { const w = updateWorker({ permissions: perms }); if (w) setWorker(w); }
     const co = portCompany();
     const sameCo = !!worker.company_id && (!co || co.id === worker.company_id) && (me.companies ?? []).some((c) => c.id === worker.company_id);
-    if (!damaged && sameCo && worker.estates.length && worker.estate) { if (!co) setPortCompany({ id: worker.company_id!, name: worker.company_name || '' }); return; }
+    if (!damaged && sameCo && worker.estates.length && worker.estate) {
+      if (!co) setPortCompany({ id: worker.company_id!, name: worker.company_name || '' });
+      // Keep the menu's company list (each with its locations) up to date
+      const list = (me.companies ?? []).map((c) => ({ id: c.id, name: c.name, locations: (me.locations?.[c.id] ?? []).filter(Boolean) }));
+      if (JSON.stringify(list) !== JSON.stringify(worker.companies ?? [])) { updateWorker({ companies: list }); const w = pickWorkerCompany(worker.company_id!); if (w) setWorker(w); }
+      return;
+    }
     setWorker(previewWorkerFromAdmin(me));
   }, [me]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -78,26 +84,21 @@ export function MobileHomePage() {
   const modules = MODULES.filter((m) => m.allowed(worker));
   // Daily update (round button): shown for the modules this person can open
   const has = (id: string) => modules.some((m) => m.id === id);
-  const companies = me?.companies ?? [];
-  const tabCo = portCompany();
-  const company = worker.preview && worker.company_id
-    ? (companies.find((c) => c.id === worker.company_id) ?? { id: worker.company_id, name: worker.company_name || '' })
-    : tabCo;
-  // A company with no locations in the Intranet works under the company name (as in Stock /
-  // Rainfall); the session's estates also cover the portal not being answered yet.
-  const portalLocs = company && me?.locations ? (me.locations[company.id] ?? []).filter(Boolean) : [];
-  const locations = worker.preview && portalLocs.length ? portalLocs : worker.estates;
+  // Plantation Operation structure: company first, then that company's locations.
+  // The session only holds the chosen company's locations, so nothing is saved under
+  // a location of another company.
+  const companies = worker.companies ?? [];
+  const company = worker.company_id ? { id: worker.company_id, name: worker.company_name || companies.find((c) => c.id === worker.company_id)?.name || '' } : null;
+  const locations = worker.estates;
   const location = worker.estate && locations.includes(worker.estate) ? worker.estate : locations[0] || '';
 
   function pickCompany(id: string) {
-    const c = companies.find((x) => x.id === id); if (!c) return;
-    setPortCompany(c);
-    const locs = me?.locations?.[c.id] ?? [];
-    const w = updateWorker({ company_id: c.id, company_name: c.name, estates: locs.length ? locs : [c.name], estate: locs[0] || '' });
+    const w = pickWorkerCompany(id);
     if (w) setWorker(w);
   }
   function pickLocation(name: string) {
     const w = updateWorker({ estate: name });
+    if (w?.company_id) { try { localStorage.setItem('port_location:' + w.company_id, name); } catch { /* private mode */ } }
     if (w) setWorker(w);
   }
   async function signOut() {
@@ -151,12 +152,11 @@ export function MobileHomePage() {
       <div className={`drawer-bg${drawer ? ' open' : ''}`} onClick={() => setDrawer(false)} />
       <aside className={`drawer${drawer ? ' open' : ''}`} aria-hidden={!drawer}>
         <div className="drawer-head"><b>MANTAP</b><button className="bar-btn dark" type="button" aria-label={t('close')} onClick={() => setDrawer(false)}>✕</button></div>
-        {companies.length > 0 && (
+        {companies.some((c) => c.id) && (
           <label className="drawer-sec drawer-pick">
             <span className="drawer-label">{t('company')}</span>
             <select value={company?.id ?? ''} onChange={(e) => pickCompany(e.target.value)}>
-              {!company && <option value="">—</option>}
-              {companies.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+              {companies.map((c) => <option key={c.id} value={c.id}>{c.name || '—'}</option>)}
             </select>
           </label>
         )}

@@ -41,12 +41,14 @@ Deno.test('bad API key, server down, not JSON, not set up: "unavailable", and th
 
 function store(rows: { id: number; email: string; oppId: string }[]) {
   const saved: [number, string][] = [];
+  const created: string[] = [];
   const link: WorkerLink = {
     byOppId: (id) => Promise.resolve(rows.filter((r) => r.oppId === id)),
     byEmail: (email) => Promise.resolve(rows.find((r) => r.email === email) ?? null),
     save: (id, oppId) => { saved.push([id, oppId]); return Promise.resolve(); },
+    create: (o, email) => { created.push(`${email}#${o.worker_id}`); return Promise.resolve(); },
   };
-  return { link, saved };
+  return { link, saved, created };
 }
 const opp = (worker_id: number, username: string): OppWorker => ({ worker_id, username, name: '', company_id: null, location_id: null, serial_no: null });
 const emailOf = (id: string) => `${id}@psms.app`;
@@ -63,8 +65,14 @@ Deno.test('first sign-in: same User ID (any letter case) is linked and saved', a
   assertEquals(saved, [[2, '1234']]);
 });
 
-Deno.test('not set up in Mantap, or the User ID belongs to another OPIS+ worker, or two workers share an ID', async () => {
-  assertEquals(await code(findWorker(opp(1234, 'ahmad12'), emailOf, store([]).link)), 'err_opp_not_set_up/403');
+Deno.test('not in Mantap yet: added as a new worker waiting for setup', async () => {
+  const s = store([]);
+  assertEquals(await findWorker(opp(1234, 'Ahmad12'), emailOf, s.link), 'ahmad12@psms.app');
+  assertEquals(s.created, ['ahmad12@psms.app#1234']);
+  assertEquals(await code(findWorker(opp(1234, 'bad name!'), emailOf, store([]).link)), 'err_opp_not_set_up/403');
+});
+
+Deno.test('the User ID belongs to another OPIS+ worker, or two workers share an ID', async () => {
   assertEquals(await code(findWorker(opp(1234, 'ahmad12'), emailOf, store([{ id: 2, email: 'ahmad12@psms.app', oppId: '999' }]).link)), 'err_opp_mismatch/403');
   assertEquals(await code(findWorker(opp(1234, 'x'), emailOf, store([{ id: 1, email: 'a@psms.app', oppId: '1234' }, { id: 2, email: 'b@psms.app', oppId: '1234' }]).link)), 'err_opp_mismatch/403');
 });

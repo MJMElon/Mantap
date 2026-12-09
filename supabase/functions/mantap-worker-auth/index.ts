@@ -1,7 +1,8 @@
 // Worker sign-in for Mantap.
 //   { action: 'sign_in', userId, password } → { session, worker }: the OPIS+ username + password,
 //       checked by OPISPRO (_shared/opp.ts); the worker is the Mantap worker with that
-//       Opispro Worker ID, or with that User ID the first time (its Opispro Worker ID is saved)
+//       Opispro Worker ID, or with that User ID the first time (its Opispro Worker ID is saved);
+//       not in Mantap yet → added with no location / module, for the admin to set up
 //   { action: 'me' } (with the worker's JWT)  → { worker }
 //   { action: 'resume', device } → a new session for a phone that stays signed in
 //       (worker: { session, worker, device }; Intranet / OPIS PRO person: as mantap-sso)
@@ -12,7 +13,7 @@
 import {
   ApiError, issueSession, callerEmail, handler, roleOf, serviceClient,
   toAuthEmail, toWorkerSession, USERS_TABLE, WORKER_ROLE, type UserRow,
-  findDevice, forgetDevice, getPortalUser, issueDevice, portalSignIn,
+  findDevice, forgetDevice, getPortalUser, issueDevice, portalSignIn, STOCK_ITEMS,
 } from '../_shared/common.ts';
 import { clientIp, findWorker, oppCheck, type WorkerLink } from '../_shared/opp.ts';
 
@@ -43,6 +44,21 @@ const workerLink: WorkerLink = {
       ? await db.from('port_worker_details').update({ opispro_id: oppId }).eq('user_id', userId)
       : await db.from('port_worker_details').insert({ user_id: userId, opispro_id: oppId, updated_by: 'opis+ sign-in' });
     if (error) throw error;
+  },
+  async create(opp, email) {
+    const db = serviceClient();
+    // A PORT / Intranet account with this email is not a worker: not added
+    const { data: taken } = await db.from(USERS_TABLE).select('id').eq('email', email).maybeSingle();
+    if (taken) throw new ApiError('err_opp_not_set_up', 403);
+    const id = Date.now();
+    // Every module off (a missing key would mean "on" for Stock); the admin ticks them in User Access
+    const none = Object.fromEntries(STOCK_ITEMS.map((k) => [k, 'none']));
+    const { error } = await db.from(USERS_TABLE).insert({
+      id, name: opp.name || opp.username, email, password_hash: '', estates: [], status: 'active',
+      permissions: { __role: WORKER_ROLE, ...none, __opp: { company_id: opp.company_id, location_id: opp.location_id, serial_no: opp.serial_no } },
+    });
+    if (error) throw error;
+    await this.save(id, String(opp.worker_id));
   },
 };
 

@@ -55,7 +55,10 @@ async function companyEstates(companyId: string): Promise<string[]> {
 }
 /** Estates a picker may offer: the company's, or (no company) every estate. */
 const scopeEstates = (companyId: string | null) => (companyId ? companyEstates(companyId) : knownEstates());
-const inScope = (estates: string[] | null | undefined, scope: Set<string> | null) => !scope || (estates ?? []).some((e) => scope.has(e));
+// A worker with no location yet (added at their first OPIS+ sign-in) is waiting for setup:
+// every company's admin sees it, and giving it a location puts it in that company.
+const inCompany = (estates: string[] | null | undefined, scope: Set<string> | null) => !scope || (estates ?? []).some((e) => scope.has(e));
+const inScope = (estates: string[] | null | undefined, scope: Set<string> | null) => !scope || !(estates ?? []).length || (estates ?? []).some((e) => scope.has(e));
 /** Saving from one company keeps the person's estates of OTHER companies as they were. */
 const mergeEstates = (before: string[] | null | undefined, chosen: string[], scope: Set<string> | null) =>
   scope ? [...new Set([...(before ?? []).filter((e) => !scope.has(e)), ...chosen])] : chosen;
@@ -314,7 +317,7 @@ Deno.serve(handler(async (req, body) => {
               estates: (worker?.estates ?? []).filter((e) => !scope || scope.has(e)),
               permissions: (port ? p.mobile_permissions : worker?.permissions) ?? p.mobile_permissions ?? {},
             };
-          }).filter((p: Record<string, unknown>) => !given || given.has(String(p.email).toLowerCase()) || inScope(byEmail.get(p.email as string)?.estates, scope)),
+          }).filter((p: Record<string, unknown>) => !given || given.has(String(p.email).toLowerCase()) || inCompany(byEmail.get(p.email as string)?.estates, scope)),
           // Everyone else with Plantation Operation access in this company (or in the caller's companies): Edit adds them
           ...people.filter((x) => !added.has(x.email)).map((x) => ({
             // MJM Intranet already gave them Plantation Operation / Mantap: Web is on unless turned off here

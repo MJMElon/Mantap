@@ -130,7 +130,7 @@ export function UserSettingPage() {
                     <td><strong>{w.name}</strong></td>
                     <td>{toUserId(w.email)}</td>
                     <td><span className="pill role-worker">{t('role_worker')}</span></td>
-                    <td>{w.estates.length ? w.estates.map((n) => <span key={n} className="pill est">{n}</span>) : <span className="muted">—</span>}</td>
+                    <td>{w.estates.length ? w.estates.map((n) => <span key={n} className="pill est">{n}</span>) : <span className="pill wait">{t('waiting_setup')}</span>}</td>
                     <td>
                       {access.length ? access.map((x) => {
                         const a = stockAccess(w.permissions, x.id);

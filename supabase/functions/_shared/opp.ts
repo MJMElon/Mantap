@@ -104,6 +104,8 @@ export interface WorkerLink {
   byEmail(email: string): Promise<{ id: number; email: string; oppId: string } | null>;
   /** Saves the OPP worker_id as the worker's Opispro Worker ID. */
   save(userId: number, oppId: string): Promise<void>;
+  /** Adds a new Mantap worker for this OPIS+ worker: no locations, no modules (waiting for setup). */
+  create(opp: OppWorker, email: string): Promise<void>;
 }
 
 /**
@@ -111,15 +113,22 @@ export interface WorkerLink {
  * 1. the worker whose Opispro Worker ID is this OPP worker_id (set by the admin, or by an earlier sign-in);
  * 2. else the worker whose User ID is the OPIS+ username, if it has no Opispro Worker ID yet
  *    (it is saved now, so later sign-ins match by ID).
- * Not found → err_opp_not_set_up; the User ID has another Opispro Worker ID → err_opp_mismatch.
+ * 3. else (first OPIS+ sign-in of a worker not in Mantap yet) a new worker is added, with no
+ *    location and no module: it shows in User Access as "waiting for setup" for the admin.
+ * The User ID has another Opispro Worker ID → err_opp_mismatch.
  */
 export async function findWorker(opp: OppWorker, emailOf: (userId: string) => string, link: WorkerLink): Promise<string> {
   const oppId = String(opp.worker_id);
   const linked = await link.byOppId(oppId);
   if (linked.length === 1) return linked[0].email;
   if (linked.length > 1) throw new ApiError('err_opp_mismatch', 403); // two workers with the same Opispro Worker ID
-  const row = await link.byEmail(emailOf(opp.username.trim().toLowerCase()));
-  if (!row) throw new ApiError('err_opp_not_set_up', 403);
+  const userId = opp.username.trim().toLowerCase();
+  const row = await link.byEmail(emailOf(userId));
+  if (!row) {
+    if (!/^[a-z0-9._-]{1,50}$/.test(userId)) throw new ApiError('err_opp_not_set_up', 403); // not usable as a User ID
+    await link.create(opp, emailOf(userId));
+    return emailOf(userId);
+  }
   if (row.oppId && row.oppId !== oppId) throw new ApiError('err_opp_mismatch', 403);
   await link.save(row.id, oppId);
   return row.email;

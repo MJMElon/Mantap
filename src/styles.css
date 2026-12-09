@@ -241,3 +241,5 @@ dialog::backdrop { background: rgba(15,23,42,.45); }
 .offline-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .offline-row .btn { padding: 4px 12px; font-size: 13px; }
 .offline-refused { background: #fef2f2; color: #991b1b; border-radius: 10px; padding: 6px 8px; margin-top: 4px; }
+
+.pill.wait { background: #fef3c7; color: #92400e; }

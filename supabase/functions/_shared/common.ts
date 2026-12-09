@@ -132,14 +132,21 @@ export async function getPortalUser(email: string): Promise<PortalUser | null> {
 export async function portalSignIn(portal: PortalUser, name: string, meta: Record<string, unknown>, device?: string) {
   const email = portal.email;
   let worker = null;
+  let portAccount = false;
   if (portal.mobile_access) {
     const { data } = await serviceClient().from(USERS_TABLE).select('*').eq('email', email).maybeSingle();
-    if (data && (data as UserRow).status !== 'inactive') worker = toWorkerSession(data as UserRow);
+    const row = data as UserRow | null;
+    // Only a Mantap worker row is a worker login. A Plantation Operation account (same email,
+    // another role) is not: its locations / permissions are PORT's, not the Mantap mobile
+    // modules. That person opens the mobile app as themselves (companies, locations and the
+    // modules ticked in User Access come from whoami).
+    if (row && row.status !== 'inactive' && roleOf(row) === WORKER_ROLE) worker = toWorkerSession(row);
+    else if (row && roleOf(row) !== WORKER_ROLE) portAccount = true;
   }
   const session = await issueSession(email, { name, ...meta });
   return {
     session,
-    portal: { email, name, web: portal.web_access, mobile: portal.mobile_access && !!worker },
+    portal: { email, name, web: portal.web_access, mobile: portal.mobile_access && (!!worker || portAccount) },
     worker,
     device: device ?? await issueDevice(email, 'portal'),
   };

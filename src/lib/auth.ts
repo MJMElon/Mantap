@@ -48,6 +48,16 @@ export function pickWorkerCompany(id: string): WorkerSession | null {
   if (c.id && estate) { try { localStorage.setItem('port_location:' + c.id, estate); } catch { /* private mode */ } }
   return updateWorker({ company_id: c.id || undefined, company_name: c.name || undefined, estates, estate });
 }
+/** Someone signed in from the Intranet / Plantation Operation / OPIS PRO without a worker login:
+ *  a phone session left from before (a worker login, or another person's view) is dropped, so the
+ *  mobile app is rebuilt for this person (their companies, locations and modules). Their own view
+ *  is kept (last company / location picked). */
+export function dropOtherPhoneSession(email: string) {
+  const w = getWorker();
+  if (!w) return;
+  if (w.preview && w.email.toLowerCase() === email.toLowerCase()) return;
+  localStorage.removeItem(WORKER_SESSION_KEY);
+}
 /** Changes the worker / preview session in place (company or location picked in the menu). */
 export function updateWorker(patch: Partial<WorkerSession>): WorkerSession | null {
   const w = getWorker(); if (!w) return null;
@@ -199,11 +209,12 @@ export async function signInFromIntranet(token: string): Promise<SsoResult['port
 /** Stores a single sign-in result (Intranet or OPIS PRO). */
 async function applySso(r: SsoResult): Promise<SsoResult['portal']> {
   setDevice(r.device);
-  if (r.portal.web) await adminSupabase.auth.setSession(r.session);
+  // Web access, or the phone view of a Plantation Operation account (no worker login): portal session
+  if (r.portal.web || (r.portal.mobile && !r.worker)) await adminSupabase.auth.setSession(r.session);
   if (r.portal.mobile && r.worker) {
     await supabase.auth.setSession(r.session);
     setWorker(r.worker, getWorker());
-  }
+  } else dropOtherPhoneSession(r.portal.email);
   return r.portal;
 }
 
@@ -250,7 +261,9 @@ export async function takePortSession(): Promise<boolean> {
   params.delete('pt'); params.delete('pr');
   const rest = params.toString();
   window.history.replaceState(null, '', window.location.pathname + window.location.search + hash.slice(0, q) + (rest ? '?' + rest : ''));
-  const { error } = await adminSupabase.auth.setSession({ access_token: pt, refresh_token: pr });
+  const { data, error } = await adminSupabase.auth.setSession({ access_token: pt, refresh_token: pr });
+  // This person (from Plantation Operation) opens the mobile app as themselves
+  if (!error) dropOtherPhoneSession(data.user?.email ?? '');
   return !error;
 }
 
@@ -259,6 +272,8 @@ export interface PortalMe {
   email: string; name: string; isSuper: boolean; companies?: { id: string; name: string }[]; locations?: Record<string, string[]>;
   /** The mobile modules set for this person in User Setting (null = not set: everything) */
   mobile_permissions?: Record<string, unknown> | null;
+  /** Mobile only (no Web): the phone view, not User Setting */
+  mobileOnly?: boolean;
 }
 
 /** Returns who is signed in to the web portal, or null. */

@@ -188,6 +188,8 @@ async function authorize(req: Request, companyId: string | null = null) {
     if (best === 'edit') return { email, name: row.name || email, isSuper: false };
     if (best === 'view') return { email, name: row.name || email, isSuper: false, viewOnly: true };
   }
+  // Mobile only (no Web): may only ask who they are (the phone view: companies, locations, modules)
+  if (p?.mobile_access) return { email, name: p.name || email, isSuper: false, mobileOnly: true };
   throw new ApiError('err_forbidden', 403);
 }
 
@@ -257,7 +259,8 @@ async function keepPin(userId: number, pin: string) {
 
 Deno.serve(handler(async (req, body) => {
   const companyId = companyArg(body.company_id);
-  const me: { email: string; name: string; isSuper: boolean; viewOnly?: boolean } = await authorize(req, companyId);
+  const me: { email: string; name: string; isSuper: boolean; viewOnly?: boolean; mobileOnly?: boolean } = await authorize(req, companyId);
+  if (me.mobileOnly && body.action !== 'whoami') throw new ApiError('err_forbidden', 403);
   const db = serviceClient();
   // View only (Worker list = View in PORT → User Access): reading is allowed, changing is not
   if (me.viewOnly && !['whoami', 'list', 'portal_list'].includes(String(body.action))) throw new ApiError('err_forbidden', 403);

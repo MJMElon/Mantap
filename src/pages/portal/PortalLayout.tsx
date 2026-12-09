@@ -15,7 +15,7 @@ export function PortalLayout() {
     (async () => {
       let m = await portalMe();
       if (!m && (await resumeSession()) === 'ok') m = await portalMe(); // session ran out: device key
-      if (m) setMe(m); else navigate('/m', { replace: true });
+      if (m && !m.mobileOnly) setMe(m); else navigate('/m', { replace: true });
     })();
   }, [navigate]);
 

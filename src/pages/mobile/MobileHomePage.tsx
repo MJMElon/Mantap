@@ -64,6 +64,7 @@ export function MobileHomePage() {
   useEffect(() => {
     if (me && worker?.preview && me.name && me.name !== worker.name) { const w = updateWorker({ name: me.name }); if (w) setWorker(w); } // name changed in PORT
     if (!me || !worker?.preview) return;
+    if (worker.email.toLowerCase() !== me.email.toLowerCase()) { setWorker(previewWorkerFromAdmin(me)); return; } // another person's view
     // The mobile modules set in User Setting (Stock, Rainfall, Machinery) changed: use them now
     const perms = me.mobile_permissions ?? {};
     if (JSON.stringify(perms) !== JSON.stringify(worker.permissions ?? {})) { const w = updateWorker({ permissions: perms }); if (w) setWorker(w); }

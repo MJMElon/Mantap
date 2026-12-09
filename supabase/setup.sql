@@ -28,6 +28,8 @@ revoke all on public.mantap_portal_users from anon, authenticated;
 alter table public.mantap_portal_users add column if not exists opispro_user_id text;
 create unique index if not exists mantap_portal_users_opispro_user_id_key
   on public.mantap_portal_users (opispro_user_id) where opispro_user_id is not null;
+-- Mobile modules of a person with a Plantation Operation account (20261210100000)
+alter table public.mantap_portal_users add column if not exists mobile_permissions jsonb;
 create table if not exists public.mantap_opispro_handoffs (
   code_hash text primary key,
   email text not null,

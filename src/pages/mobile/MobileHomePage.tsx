@@ -64,6 +64,9 @@ export function MobileHomePage() {
   useEffect(() => {
     if (me && worker?.preview && me.name && me.name !== worker.name) { const w = updateWorker({ name: me.name }); if (w) setWorker(w); } // name changed in PORT
     if (!me || !worker?.preview) return;
+    // The mobile modules set in User Setting (Stock, Rainfall, Machinery) changed: use them now
+    const perms = me.mobile_permissions ?? {};
+    if (JSON.stringify(perms) !== JSON.stringify(worker.permissions ?? {})) { const w = updateWorker({ permissions: perms }); if (w) setWorker(w); }
     const co = portCompany();
     const sameCo = !!worker.company_id && (!co || co.id === worker.company_id) && (me.companies ?? []).some((c) => c.id === worker.company_id);
     if (!damaged && sameCo && worker.estates.length && worker.estate) { if (!co) setPortCompany({ id: worker.company_id!, name: worker.company_name || '' }); return; }

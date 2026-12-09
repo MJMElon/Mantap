@@ -83,14 +83,18 @@ export function UserSettingPage() {
                 <tr key={u.email}>
                   <td><strong>{u.name || '—'}</strong>{u.email === me.email && <span className="muted"> ({t('you')})</span>}</td>
                   <td>{u.email}</td>
-                  <td><span className="pill role-admin">{t('role_admin')}</span></td>
+                  <td>{u.added === false ? <span className="pill off">{t('not_added')}</span> : <span className="pill role-admin">{t('role_admin')}</span>}</td>
                   <td>{yesNo(u.web_access)}</td>
                   <td>{yesNo(u.mobile_access)}</td>
-                  <td>{u.mobile_access && u.estates.length ? u.estates.map((n) => <span key={n} className="pill est">{n}</span>) : <span className="muted">—</span>}</td>
+                  <td>
+                    {u.mobile_access && u.port_account ? <span className="muted small">{t('port_account_short')}</span>
+                      : u.mobile_access && u.estates.length ? u.estates.map((n) => <span key={n} className="pill est">{n}</span>) : <span className="muted">—</span>}
+                    {u.mobile_access && [...STOCK_SECTIONS, ...MACHINERY_SECTIONS].filter((x) => stockAccess(u.permissions, x.id) !== 'none').map((x) => <span key={x.id} className="pill" title={x.label[lang]}>{x.icon}</span>)}
+                  </td>
                   <td>
                     <div className="acts">
                       <button className="btn sm" type="button" onClick={() => setEditingUser(u)}>{t('edit')}</button>
-                      {u.email !== me.email && (
+                      {u.added !== false && u.email !== me.email && (
                         <button className="btn sm danger" type="button" onClick={() => confirm(t('confirm_remove')) && run(() => removePortalUser(u.email))}>{t('remove')}</button>
                       )}
                     </div>

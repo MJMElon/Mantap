@@ -71,7 +71,10 @@ export const MODULES: PortalModule[] = [
     href: `${import.meta.env.BASE_URL}machinery/#/app`,
     // Intranet people (they sign in to CMMS 2 through the Intranet); worker logins with Diesel Record or
     // Maintenance Request turned on in MANTAP User Setting (signed in to CMMS 2 by mantap-login).
-    allowed: (w) => !!w.preview || ((machineryOn(w.permissions, 'mach_diesel') || machineryOn(w.permissions, 'mach_repair')) && hasMachinerySignIn()),
+    // An Intranet person's mobile view: everything unless their Machinery switches were set in User Setting.
+    allowed: (w) => w.preview
+      ? !MACHINERY_SECTIONS.some((s) => s.id in (w.permissions ?? {})) || MACHINERY_SECTIONS.some((s) => machineryOn(w.permissions, s.id))
+      : (machineryOn(w.permissions, 'mach_diesel') || machineryOn(w.permissions, 'mach_repair')) && hasMachinerySignIn(),
   },
 ];
 

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useErrorText, useI18n } from '../../lib/i18n';
-import { STOCK_SECTIONS, stockAccess } from '../../lib/modules';
+import { MACHINERY_SECTIONS, STOCK_SECTIONS, stockAccess } from '../../lib/modules';
 import type { Access } from '../../lib/types';
 import { savePortalUser, type PortalUser } from '../../lib/workers';
 
@@ -26,7 +26,8 @@ export function PortalUserDialog({ user, estates, isSelf, onClose, onSaved }: Pr
   const [mobile, setMobile] = useState(user?.mobile_access ?? false);
   const [picked, setPicked] = useState<string[]>(user?.estates ?? []);
   const [access, setAccess] = useState<Record<string, Access>>(() =>
-    Object.fromEntries(STOCK_SECTIONS.map((s) => [s.id, stockAccess(user?.permissions, s.id)])));
+    Object.fromEntries([...STOCK_SECTIONS, ...MACHINERY_SECTIONS].map((s) => [s.id, stockAccess(user?.permissions, s.id)])));
+  const port = !!user?.port_account; // Plantation Operation account: locations come from its Plantation Operation access
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -37,7 +38,7 @@ export function PortalUserDialog({ user, estates, isSelf, onClose, onSaved }: Pr
     const e = email.trim().toLowerCase();
     if (!EMAIL_RE.test(e)) { setError(t('need_email')); return; }
     if (!web && !mobile) { setError(t('need_web_or_mobile')); return; }
-    if (mobile && !picked.length) { setError(t('need_estate')); return; }
+    if (mobile && !port && !picked.length) { setError(t('need_estate')); return; }
     setBusy(true);
     try {
       const r = await savePortalUser({ email: e, name: name.trim(), web, mobile, estates: picked, access });
@@ -53,7 +54,7 @@ export function PortalUserDialog({ user, estates, isSelf, onClose, onSaved }: Pr
 
   return (
     <dialog ref={ref} onClose={onClose}>
-      <div className="dlg-h">{user ? `${t('edit')} · ${user.name || user.email}` : t('add_user')}</div>
+      <div className="dlg-h">{user ? `${user.added === false ? t('add_user') : t('edit')} · ${user.name || user.email}` : t('add_user')}</div>
       <div className="dlg-b">
         <div className="row">
           <label className="label" htmlFor="pEmail">{t('email')}</label>
@@ -70,14 +71,15 @@ export function PortalUserDialog({ user, estates, isSelf, onClose, onSaved }: Pr
         {mobile && (
           <div className="row">
             <span className="label">{t('mobile_setup')}</span>
-            <div className="checks" style={{ marginBottom: 10 }}>
+            {port && <p className="muted small">{t('port_account_locations')}</p>}
+            {!port && <div className="checks" style={{ marginBottom: 10 }}>
               {estates.map((n) => (
                 <label key={n}>
                   <input type="checkbox" className="est-cb" value={n} checked={picked.includes(n)}
                     onChange={() => setPicked((p) => (p.includes(n) ? p.filter((x) => x !== n) : [...p, n]))} /> {n}
                 </label>
               ))}
-            </div>
+            </div>}
             <div className="acc">
               <div className="acc-h">📦 {lang === 'ms' ? 'Stok' : 'Stock'}</div>
               {STOCK_SECTIONS.map((s) => (
@@ -87,6 +89,18 @@ export function PortalUserDialog({ user, estates, isSelf, onClose, onSaved }: Pr
                     <label key={v}>
                       <input type="radio" name={`pacc_${s.id}`} checked={access[s.id] === v} onChange={() => setAccess((a) => ({ ...a, [s.id]: v }))} />
                       {' '}{t(v === 'edit' ? 'edit_access' : v)}
+                    </label>
+                  ))}
+                </div>
+              ))}
+              <div className="acc-h">🚜 {lang === 'ms' ? 'Jentera' : 'Machinery'}</div>
+              {MACHINERY_SECTIONS.map((s) => (
+                <div key={s.id} className="acc-r">
+                  <span>{s.icon} {s.label[lang]}</span>
+                  {(['none', 'edit'] as Access[]).map((v) => (
+                    <label key={v}>
+                      <input type="radio" name={`pacc_${s.id}`} checked={access[s.id] === v} onChange={() => setAccess((a) => ({ ...a, [s.id]: v }))} />
+                      {' '}{v === 'none' ? t('none') : (lang === 'ms' ? 'Boleh guna' : 'Can use')}
                     </label>
                   ))}
                 </div>

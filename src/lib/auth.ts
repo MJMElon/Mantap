@@ -27,7 +27,7 @@ export function previewWorkerFromAdmin(me: PortalMe): WorkerSession {
   const locs = co ? (me.locations?.[co.id] ?? []).filter(Boolean) : [];
   const estates = locs.length ? locs : co ? [co.name] : [];
   const estate = prev?.preview && prev.company_id === co?.id && prev.estate && estates.includes(prev.estate) ? prev.estate : estates[0] ?? '';
-  const w: WorkerSession = { id: 0, email: me.email, name: me.name, estates, estate, ...(co ? { company_id: co.id, company_name: co.name } : {}), role: 'estate_user', permissions: {}, preview: true };
+  const w: WorkerSession = { id: 0, email: me.email, name: me.name, estates, estate, ...(co ? { company_id: co.id, company_name: co.name } : {}), role: 'estate_user', permissions: me.mobile_permissions ?? {}, preview: true };
   localStorage.setItem(WORKER_SESSION_KEY, JSON.stringify(w));
   return w;
 }
@@ -231,7 +231,11 @@ export async function takePortSession(): Promise<boolean> {
 }
 
 // ── Web portal (Super Admin or Intranet user with web access) ─────────
-export interface PortalMe { email: string; name: string; isSuper: boolean; companies?: { id: string; name: string }[]; locations?: Record<string, string[]> }
+export interface PortalMe {
+  email: string; name: string; isSuper: boolean; companies?: { id: string; name: string }[]; locations?: Record<string, string[]>;
+  /** The mobile modules set for this person in User Setting (null = not set: everything) */
+  mobile_permissions?: Record<string, unknown> | null;
+}
 
 /** Returns who is signed in to the web portal, or null. */
 export async function portalMe(): Promise<PortalMe | null> {

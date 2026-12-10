@@ -310,6 +310,15 @@ Deno.serve(handler(async (req, body) => {
         const { data: uc } = await db.from('port_user_companies').select('email').eq('company_id', companyId);
         given = new Set(((uc ?? []) as { email: string }[]).map((r) => r.email.toLowerCase()));
       }
+      // New OPIS PRO sign-ins on Mantap waiting for access (no access, no company anywhere yet):
+      // shown in every company's list, so a PORT admin can give them Mobile for their company
+      const { data: anyCo } = await db.from('port_user_companies').select('email');
+      const inAnyCompany = new Set(((anyCo ?? []) as { email: string }[]).map((r) => r.email.toLowerCase()));
+      const waiting = (p: Record<string, unknown>) => {
+        const em = String(p.email).toLowerCase();
+        const w = byEmail.get(p.email as string);
+        return !p.web_access && !p.mobile_access && !!p.opispro_user_id && !inAnyCompany.has(em) && !(w?.estates ?? []).length;
+      };
       return {
         users: [
           ...(data ?? []).map((p: Record<string, unknown>) => {
@@ -317,11 +326,11 @@ Deno.serve(handler(async (req, body) => {
             const worker = w && roleOf(w) === WORKER_ROLE ? w : null; // a Plantation Operation account's own permissions are not Mantap's
             const port = !!w && !worker;
             return {
-              ...p, added: true, port_account: port,
+              ...p, added: true, port_account: port, waiting: waiting(p),
               estates: (worker?.estates ?? []).filter((e) => !scope || scope.has(e)),
               permissions: (port ? p.mobile_permissions : worker?.permissions) ?? p.mobile_permissions ?? {},
             };
-          }).filter((p: Record<string, unknown>) => !given || given.has(String(p.email).toLowerCase()) || inCompany(byEmail.get(p.email as string)?.estates, scope)),
+          }).filter((p: Record<string, unknown>) => !given || p.waiting || given.has(String(p.email).toLowerCase()) || inCompany(byEmail.get(p.email as string)?.estates, scope)),
           // Everyone else with Plantation Operation access in this company (or in the caller's companies): Edit adds them
           ...people.filter((x) => !added.has(x.email)).map((x) => ({
             // MJM Intranet already gave them Plantation Operation / Mantap: Web is on unless turned off here
@@ -344,6 +353,11 @@ Deno.serve(handler(async (req, body) => {
       if (!web && !mobile) {
         const { data: row } = await db.from('mantap_portal_users').select('email').eq('email', email).maybeSingle();
         if (!row) return { ok: true, portAccount: false };
+      }
+      // Web access comes from MJM Intranet: turning Web on needs Plantation Operation / Mantap given there
+      if (web && !(await getPortalUser(email))?.web_access) {
+        const { data: g } = await db.from('port_user_companies').select('email').eq('email', email).in('module', ['stock', 'mantap']).limit(1);
+        if (!g?.length) throw new ApiError('err_web_needs_intranet', 409);
       }
       const { data: before } = await db.from(USERS_TABLE).select('estates, permissions').eq('email', email).maybeSingle();
       const isPortAccount = !!before && roleOf(before as UserRow) !== WORKER_ROLE;

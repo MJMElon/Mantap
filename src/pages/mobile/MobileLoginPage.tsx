@@ -24,7 +24,9 @@ export function MobileLoginPage() {
   const why = 'why_' + (params.get('why') ?? '');
   const who = (params.get('who') ?? '').slice(0, 200);
   const whyText = ssoError === 'err_opispro_no_access' && isTextKey(why) ? ' ' + t(why) + (who ? ` (${who})` : '') : '';
-  const [error, setError] = useState(params.has('inactive') ? t('err_inactive') : isTextKey(ssoError) ? t(ssoError) + whyText : '');
+  // First OPIS PRO sign-in (or still no access): registered, waiting for an admin
+  const pending = ssoError === 'err_opispro_no_access' && why === 'why_pending_access';
+  const [error, setError] = useState(params.has('inactive') ? t('err_inactive') : pending ? t('opispro_pending') + (who ? ` (${who})` : '') : isTextKey(ssoError) ? t(ssoError) + whyText : '');
 
   // Show the message once: take it out of the address, so reopening the app later
   // (Safari / the home-screen app reopens the last address) does not show an old error again

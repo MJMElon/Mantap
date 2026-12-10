@@ -195,7 +195,9 @@ Deno.test('callback: a person without Mantap access is turned away', async () =>
   const r = await callback(cbRequest({ code: 'C', state: saved.state }, value), cfg, f.deps);
   assertEquals(errOf(r), 'err_opispro_no_access');
   // the reason and the OPIS PRO email that was checked, so the person can tell the admin
-  assertEquals([errQuery(r).get('why'), errQuery(r).get('who')], ['not_in_user_setting', 'aina@example.com']);
+  assertEquals([errQuery(r).get('why'), errQuery(r).get('who')], ['pending_access', 'aina@example.com']);
+  // ...and is registered (no access yet), for an admin to give Mobile in Plantation Operation → User Access
+  assertEquals(store.rows.map((x) => [x.email, x.web_access, x.mobile_access, x.opispro_user_id]), [['aina@example.com', false, false, '1234']]);
 });
 
 // ── which account (link.ts) ───────────────────────────────────────────
@@ -206,6 +208,7 @@ function memoryStore(rows: PortalRow[], companies: string[] = rows.map((r) => r.
     findByEmail: async (email) => rows.find((r) => r.email === email) ?? null,
     hasCompanies: async (email) => companies.includes(email),
     link: async (email, sub, name) => { const r = rows.find((x) => x.email === email)!; r.opispro_user_id = sub; if (name) r.name = name; },
+    register: async (email, sub, name) => { if (!rows.some((x) => x.email === email)) rows.push({ email, name, web_access: false, mobile_access: false, opispro_user_id: sub }); },
   };
 }
 const person = (over: Partial<PortalRow> = {}): PortalRow => ({ email: 'aina@example.com', name: 'Aina', web_access: true, mobile_access: false, opispro_user_id: null, ...over });
@@ -228,6 +231,19 @@ Deno.test('returning user: found by OPIS PRO ID even after the email changed', a
 Deno.test('an account already linked to another OPIS PRO user cannot be taken by email', async () => {
   const s = memoryStore([person({ opispro_user_id: '999' })]);
   await assertRejects(() => resolveUser(who(), s), Error, 'err_opispro_no_access');
+});
+
+Deno.test('first sign-in of someone new: registered with no access, then waits', async () => {
+  const s = memoryStore([]);
+  await assertRejects(() => resolveUser(who(), s), Error, 'err_opispro_no_access');
+  assertEquals(s.rows.length, 1);
+  // signing in again before access is given: still waiting, found by OPIS PRO ID
+  await assertRejects(() => resolveUser(who(), s), Error, 'err_opispro_no_access');
+  assertEquals(s.rows.length, 1);
+  // Mobile given (with locations) → signs in
+  s.rows[0].mobile_access = true;
+  const r = await resolveUser(who(), memoryStore(s.rows, ['aina@example.com']));
+  assertEquals(r.email, 'aina@example.com');
 });
 
 Deno.test('no access: not in User Setting, no web/mobile access, or no Plantation Operation company', async () => {

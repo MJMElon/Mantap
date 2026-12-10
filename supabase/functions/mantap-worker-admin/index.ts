@@ -64,7 +64,7 @@ const mergeEstates = (before: string[] | null | undefined, chosen: string[], sco
   scope ? [...new Set([...(before ?? []).filter((e) => !scope.has(e)), ...chosen])] : chosen;
 
 async function estatesArg(v: unknown, companyId: string | null = null): Promise<string[]> {
-  if (!Array.isArray(v) || v.length === 0) throw new ApiError('err_invalid');
+  if (!Array.isArray(v) || v.length === 0) throw new ApiError('err_pick_location');
   const known = new Set(await scopeEstates(companyId));
   const list = [...new Set(v.map(String))];
   if (!list.every((e) => known.has(e))) throw new ApiError('err_invalid');
@@ -336,7 +336,8 @@ Deno.serve(handler(async (req, body) => {
         given = new Set(((uc ?? []) as { email: string }[]).map((r) => r.email.toLowerCase()));
       }
       // New OPIS PRO sign-ins on Mantap waiting for access (no access, no company anywhere yet):
-      // shown in every company's list, so a PORT admin can give them Mobile for their company
+      // only a super admin sees them (in any company), and gives them Mobile in their own company;
+      // from then on they belong to that company (its locations) and only its admins see them
       const { data: anyCo } = await db.from('port_user_companies').select('email');
       const inAnyCompany = new Set(((anyCo ?? []) as { email: string }[]).map((r) => r.email.toLowerCase()));
       const waiting = (p: Record<string, unknown>) => {
@@ -344,6 +345,7 @@ Deno.serve(handler(async (req, body) => {
         const w = byEmail.get(p.email as string);
         return !p.web_access && !p.mobile_access && !!p.opispro_user_id && !inAnyCompany.has(em) && !(w?.estates ?? []).length;
       };
+      const show = (p: Record<string, unknown>) => p.waiting ? me.isSuper : !given || given.has(String(p.email).toLowerCase()) || inCompany(byEmail.get(p.email as string)?.estates, scope);
       return {
         users: [
           ...(data ?? []).map((p: Record<string, unknown>) => {
@@ -355,7 +357,7 @@ Deno.serve(handler(async (req, body) => {
               estates: (worker?.estates ?? []).filter((e) => !scope || scope.has(e)),
               permissions: (port ? p.mobile_permissions : worker?.permissions) ?? p.mobile_permissions ?? {},
             };
-          }).filter((p: Record<string, unknown>) => !given || p.waiting || given.has(String(p.email).toLowerCase()) || inCompany(byEmail.get(p.email as string)?.estates, scope)),
+          }).filter(show),
           // Everyone else with Plantation Operation access in this company (or in the caller's companies): Edit adds them
           ...people.filter((x) => !added.has(x.email)).map((x) => ({
             // MJM Intranet already gave them Plantation Operation / Mantap: Web is on unless turned off here
@@ -388,6 +390,7 @@ Deno.serve(handler(async (req, body) => {
       const isPortAccount = !!before && roleOf(before as UserRow) !== WORKER_ROLE;
       let estates: string[] | null = null;
       if (mobile && !isPortAccount) {
+        // Someone not in Plantation Operation belongs to the company of the locations ticked here
         estates = mergeEstates((before as { estates?: string[] } | null)?.estates, await estatesArg(body.estates, companyId), scope);
       }
       const portAccount = await syncMobileWorker(email, name || email, mobile, web, estates, access);

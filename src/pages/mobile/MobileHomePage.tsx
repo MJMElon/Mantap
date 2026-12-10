@@ -7,6 +7,7 @@ import { MACHINERY_SECTIONS, MODULES, machineryOn } from '../../lib/modules';
 import { machineryRefusal, setMachineryPlace, syncPersonMachinery, syncWorkerMachinery } from '../../lib/cmms';
 import { DailyUpdate } from './DailyUpdate';
 import { OfflineBar } from './OfflineBar';
+import { SyncButton } from './SyncButton';
 
 /** MANTAP mobile home: the module buttons. The ☰ menu has two dropdowns to pick
  *  the company and the location; the profile circle shows the worker profile and sign out. */
@@ -147,6 +148,7 @@ export function MobileHomePage() {
         <button className="bar-btn" type="button" aria-label={t('menu')} onClick={() => setDrawer(true)}>☰</button>
         <div className="brand-title">MANTAP</div>
         <div className="bar-right">
+          <SyncButton />
           <div className="profile-wrap">
             <button className="profile" type="button" title={worker.name} aria-label={worker.name} onClick={(e) => { e.stopPropagation(); setMenu((v) => !v); }}>{initial}</button>
             {menu && (

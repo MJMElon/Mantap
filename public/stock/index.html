@@ -1220,7 +1220,7 @@
 <script>
 // APP_BUILD is checked by the auto-refresh guard below.
 // Bump this string whenever code is deployed to force stale cached pages to reload.
-var APP_BUILD = '20261210-130';
+var APP_BUILD = '20261210-131';
 // Mantap: toFixed rounds the binary value, so 1.825 (stored as 1.82499…) became "1.82".
 // Round the decimal value instead (half away from zero): 1.825 → "1.83", 0.125 → "0.13".
 (function () {
@@ -3278,7 +3278,7 @@ var APP_BUILD = '20261210-130';
                         </div>
                         <div style="margin-bottom:24px;">
                             <label style="display:block;font-size:13px;font-weight:700;color:#374151;margin-bottom:8px;" data-i18n="rf_lbl_photo">Photo (optional)</label>
-                            <div id="mobileRfPhotoCard" onclick="document.getElementById('mobileRfFile').click()" style="width:100%;border:2.5px dashed #4ADE80;border-radius:16px;background:#FAFFF5;padding:28px 16px;display:flex;flex-direction:column;align-items:center;gap:10px;box-sizing:border-box;cursor:pointer;-webkit-tap-highlight-color:transparent;">
+                            <div id="mobileRfPhotoCard" onclick="showPhotoSelectMenu('mobileRf')" style="width:100%;border:2.5px dashed #4ADE80;border-radius:16px;background:#FAFFF5;padding:28px 16px;display:flex;flex-direction:column;align-items:center;gap:10px;box-sizing:border-box;cursor:pointer;-webkit-tap-highlight-color:transparent;">
                                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 40" width="52" height="40" fill="#9CA3AF">
                                     <path d="M17 3L14 8H5C3.3 8 2 9.3 2 11v24c0 1.7 1.3 3 3 3h38c1.7 0 3-1.3 3-3V11c0-1.7-1.3-3-3-3h-9L31 3H17z"/>
                                     <circle cx="24" cy="23" r="9" fill="#E5E7EB"/>
@@ -3287,6 +3287,7 @@ var APP_BUILD = '20261210-130';
                                 </svg>
                                 <input type="file" id="mobileRfFile" accept="image/*" style="display:none;" onchange="previewMobileRainfallPhoto(this)" />
                                 <input type="file" id="mobileRfCamera" accept="image/*" capture="environment" style="display:none;" onchange="previewMobileRainfallPhoto(this)" />
+                                <input type="file" id="mobileRfAnyFile" style="display:none;" onchange="previewMobileRainfallPhoto(this)" />
                                 <div style="font-size:13px;color:#16a34a;font-weight:700;font-family:Inter,sans-serif;" data-i18n="photo_tap_hint">Ketik untuk pilih gambar</div>
                                 <div id="mobileRfPreviewWrap" style="display:none;flex-direction:column;align-items:center;gap:8px;margin-top:4px;" onclick="event.stopPropagation()">
                                     <img id="mobileRfPreview" src="" alt="Preview"
@@ -4832,22 +4833,22 @@ var APP_BUILD = '20261210-130';
     style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:700;align-items:flex-end;justify-content:center;">
     <div onclick="event.stopPropagation()"
         style="background:#fff;width:100%;max-width:520px;border-radius:20px 20px 0 0;box-sizing:border-box;padding-bottom:max(8px,env(safe-area-inset-bottom,0px));overflow:hidden;">
-        <div style="text-align:center;color:#94A3B8;font-size:12px;font-family:Inter,sans-serif;padding:14px 16px 12px;border-bottom:1px solid #F1F5F9;">Pilih Sumber Gambar</div>
+        <div style="text-align:center;color:#94A3B8;font-size:12px;font-family:Inter,sans-serif;padding:14px 16px 12px;border-bottom:1px solid #F1F5F9;" data-i18n="photo_src_title">Pilih Sumber Gambar</div>
         <button onclick="triggerPhotoOption('library')"
             style="width:100%;padding:15px 20px;border:none;background:none;font-size:15px;font-weight:600;color:#0F172A;cursor:pointer;font-family:Inter,sans-serif;display:flex;align-items:center;gap:14px;border-bottom:1px solid #F8FAFC;-webkit-tap-highlight-color:transparent;">
-            <span style="font-size:22px;">🖼️</span> Photo Library
+            <span style="font-size:22px;">🖼️</span> <span data-i18n="photo_src_library">Photo Library</span>
         </button>
         <button onclick="triggerPhotoOption('camera')"
             style="width:100%;padding:15px 20px;border:none;background:none;font-size:15px;font-weight:600;color:#0F172A;cursor:pointer;font-family:Inter,sans-serif;display:flex;align-items:center;gap:14px;border-bottom:1px solid #F8FAFC;-webkit-tap-highlight-color:transparent;">
-            <span style="font-size:22px;">📷</span> Take Photo
+            <span style="font-size:22px;">📷</span> <span data-i18n="photo_src_camera">Take Photo</span>
         </button>
         <button onclick="triggerPhotoOption('file')"
             style="width:100%;padding:15px 20px;border:none;background:none;font-size:15px;font-weight:600;color:#0F172A;cursor:pointer;font-family:Inter,sans-serif;display:flex;align-items:center;gap:14px;border-bottom:1px solid #F1F5F9;-webkit-tap-highlight-color:transparent;">
-            <span style="font-size:22px;">📁</span> Choose File
+            <span style="font-size:22px;">📁</span> <span data-i18n="photo_src_file">Choose File</span>
         </button>
         <button onclick="document.getElementById('photoSelectMenu').style.display='none'"
             style="width:100%;padding:15px 20px;border:none;background:none;font-size:15px;font-weight:700;color:#DC2626;cursor:pointer;font-family:Inter,sans-serif;-webkit-tap-highlight-color:transparent;">
-            Batal
+            <span data-i18n="btn_cancel">Batal</span>
         </button>
     </div>
 </div>
@@ -9996,6 +9997,11 @@ const I18N = {
         txn_lbl_picture:     'Supporting Picture',
         txn_picture_hint:    '(Optional — photo of delivery note, DO, or site)',
         photo_tap_hint:      'Tap to select a photo',
+        photo_src_title:     'Choose Photo Source',
+        photo_src_library:   'Photo Library',
+        photo_src_camera:    'Take Photo',
+        photo_src_file:      'Choose File',
+        photo_not_image:     'Please choose a photo (image file).',
         photo_tap_hint_multi:'Tap to add photos (up to 5)',
         photo_max:           'You can attach up to 5 photos.',
         photo_count:         'photos',
@@ -10543,6 +10549,11 @@ const I18N = {
         txn_lbl_picture:     'Gambar Sokongan',
         txn_picture_hint:    '(Pilihan — gambar nota penghantaran, DO, atau tapak)',
         photo_tap_hint:      'Ketik untuk pilih gambar',
+        photo_src_title:     'Pilih Sumber Gambar',
+        photo_src_library:   'Galeri Foto',
+        photo_src_camera:    'Ambil Gambar',
+        photo_src_file:      'Pilih Fail',
+        photo_not_image:     'Sila pilih gambar (fail imej).',
         photo_tap_hint_multi:'Ketik untuk tambah gambar (maksimum 5)',
         photo_max:           'Maksimum 5 gambar sahaja.',
         photo_count:         'gambar',
@@ -11301,6 +11312,8 @@ function triggerPhotoOption(option) {
     var inputId = option === 'camera' ? (prefix + 'PictureCamera') :
                   option === 'file'   ? (prefix + 'PictureFile')   :
                                         (prefix + 'Picture');
+    // Mantap: the rainfall form's own inputs
+    if (prefix === 'mobileRf') inputId = option === 'camera' ? 'mobileRfCamera' : option === 'file' ? 'mobileRfAnyFile' : 'mobileRfFile';
     var inp = document.getElementById(inputId);
     _photoMenuTarget = null;
     if (inp) inp.click();
@@ -16532,6 +16545,7 @@ function _compressImageDataUrl(dataUrl, maxPx, quality, callback) {
 // ── Mobile-only rainfall add form ────────────────────────────────────
 function previewMobileRainfallPhoto(input) {
     if (!input.files || !input.files[0]) return;
+    if (input.files[0].type && !/^image\//.test(input.files[0].type)) { alert(_mtpPhotoText('photo_not_image', 'Please choose a photo (image file).')); input.value = ''; return; }
     const reader = new FileReader();
     reader.onload = function(e) {
         _compressImageDataUrl(e.target.result, 800, 0.6, function(compressed) {
@@ -16548,6 +16562,7 @@ function clearMobileRainfallPhoto() {
     document.getElementById('mobileRfClearBtn').style.display = 'none';
     document.getElementById('mobileRfFile').value = '';
     document.getElementById('mobileRfCamera').value = '';
+    var _rfAny = document.getElementById('mobileRfAnyFile'); if (_rfAny) _rfAny.value = '';
 }
 function _doSaveMobileRainfallTxn(picture) {
     var date   = document.getElementById('mobileRfDate').value;

@@ -204,16 +204,14 @@ async function authorize(req: Request, companyId: string | null = null) {
  * Intranet user with mobile access ↔ a linked port_users worker row (same email, no password).
  * An email that already has a Plantation Operation (PORT) account (HQ / admin) gets no worker
  * row: that account is left as it is, and on the phone the person opens the Mantap mobile view
- * with their Plantation Operation companies (needs Web). Returns true for such an email.
+ * with their Plantation Operation companies (with Web off: the mobile view only). Returns true for such an email.
  */
-async function syncMobileWorker(email: string, name: string, mobile: boolean, web: boolean, estates: string[] | null, access: Record<string, string>): Promise<boolean> {
+async function syncMobileWorker(email: string, name: string, mobile: boolean, _web: boolean, estates: string[] | null, access: Record<string, string>): Promise<boolean> {
   const db = serviceClient();
   const { data } = await db.from(USERS_TABLE).select(PUBLIC_COLUMNS).eq('email', email).maybeSingle();
   const row = data as UserRow | null;
-  if (row && roleOf(row) !== WORKER_ROLE) {
-    if (mobile && !web) throw new ApiError('err_port_account_web', 409);
-    return true;
-  }
+  // Web off + Mobile on is fine: the person then only gets the Mantap mobile view (whoami: mobileOnly)
+  if (row && roleOf(row) !== WORKER_ROLE) return true;
   if (!mobile) {
     if (row) await write(db.from(USERS_TABLE).update({ status: 'inactive' }).eq('id', row.id));
     return false;
@@ -292,7 +290,10 @@ Deno.serve(handler(async (req, body) => {
       const mp = (pu as { mobile_access?: boolean; mobile_permissions?: Record<string, unknown> | null } | null);
       // What this person may open in the Mantap mobile view (null = not set: everything, as before)
       const mobile_permissions = mp?.mobile_access && mp.mobile_permissions && typeof mp.mobile_permissions === 'object' ? mp.mobile_permissions : null;
-      return { ...me, mobile_permissions, ...(await myCompanies(me.email, me.isSuper)) };
+      // Web unticked and Mobile ticked in User Access: only the mobile view, also for someone with a
+      // Plantation Operation account (their PORT rights still work in Plantation Operation itself)
+      const webOff = !!mp?.mobile_access && (pu as { web_access?: boolean } | null)?.web_access === false;
+      return { ...me, ...(webOff ? { mobileOnly: true } : {}), mobile_permissions, ...(await myCompanies(me.email, me.isSuper)) };
     }
 
     case 'portal_list': {

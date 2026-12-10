@@ -218,6 +218,19 @@ Deno.serve(handler(async (req, body) => {
         const { data: byName } = await db.from('port_companies').select('id, name').in('name', unlinked);
         for (const c of (byName ?? []) as { id: string; name: string }[]) coOf.set(c.name, c.id);
       }
+      // Still not found (a location not copied to Plantation Operation yet): the MJM Intranet's
+      // own list of locations and companies (by name), so Machinery still knows the company
+      if (row.estates.some((e) => !coOf.has(e))) {
+        const md = await intranetMaster();
+        const key = (x: string) => x.trim().toLowerCase();
+        for (const e of row.estates) {
+          if (coOf.has(e)) continue;
+          const loc = md.locations.find((l) => l.is_active !== false && key(l.name) === key(e));
+          const co = loc ? null : md.companies.find((c) => c.is_active !== false && key(c.name) === key(e));
+          const id = loc?.company_id ?? co?.id;
+          if (id) coOf.set(e, id);
+        }
+      }
       const ids = [...new Set(row.estates.map((e) => coOf.get(e)).filter(Boolean))] as string[];
       const { data: cos } = ids.length ? await db.from('port_companies').select('id, name').in('id', ids) : { data: [] };
       const nameOf = new Map(((cos ?? []) as { id: string; name: string }[]).map((c) => [c.id, c.name]));
@@ -229,6 +242,16 @@ Deno.serve(handler(async (req, body) => {
         if (!c.locations.includes(e)) c.locations.push(e);
       }
       companies.sort((a, b) => a.name.localeCompare(b.name));
+    }
+    // No location yet: the company OPIS+ gave the worker at their first sign-in
+    if (!companies.length) {
+      const opp = (row.permissions as Record<string, unknown> | null)?.__opp as { company_id?: unknown; location_id?: unknown } | undefined;
+      if (opp?.company_id != null && String(opp.company_id).trim()) {
+        const md = await intranetMaster();
+        const place = oppPlace({ company_id: opp.company_id, location_id: opp.location_id } as Pick<OppWorker, 'company_id' | 'location_id'>, md.companies, md.locations);
+        const co = place && md.companies.find((c) => c.id === place.companyId);
+        if (co) companies.push({ id: co.id, name: co.name, locations: [] });
+      }
     }
     const company_id = companies[0]?.id ?? null;
     return { worker: toWorkerSession(row), company_id, companies, loose };

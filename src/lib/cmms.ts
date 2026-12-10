@@ -24,8 +24,17 @@ export async function cmmsSignedIn(): Promise<boolean> {
 // only those rights. Their CMMS 2 login has this e-mail:
 const workerEmail = (workerId: number) => `mantap-${workerId}@workers.mantap.app`;
 
+/** Why the last worker Machinery sign-in was refused ('no_company', 'no_switch', 'offline', …; '' = none). */
+export let machineryRefusal = '';
+
 /** Signs the worker in to / out of Machinery to match MANTAP User Setting. true = Machinery can be used. */
 export async function syncWorkerMachinery(workerId: number): Promise<boolean> {
+  machineryRefusal = '';
+  const ok = await syncWorkerMachineryNow(workerId);
+  if (!ok && !machineryRefusal) machineryRefusal = 'offline';
+  return ok;
+}
+async function syncWorkerMachineryNow(workerId: number): Promise<boolean> {
   const { data } = await supabase.auth.getSession();
   const token = data.session?.access_token;
   if (!token) return false;
@@ -38,9 +47,9 @@ export async function syncWorkerMachinery(workerId: number): Promise<boolean> {
       headers: { 'content-type': 'application/json', apikey: CMMS_ANON, authorization: `Bearer ${CMMS_ANON}` },
       body: JSON.stringify({ token, session: !mine }),
     });
-    const r = (await res.json().catch(() => ({}))) as { access?: boolean; token_hash?: string };
+    const r = (await res.json().catch(() => ({}))) as { access?: boolean; token_hash?: string; reason?: string };
     if (!res.ok) return mine; // not reachable now: keep what is there
-    if (!r.access) { if (cur.session) await db.auth.signOut({ scope: 'local' }).catch(() => {}); return false; }
+    if (!r.access) { machineryRefusal = r.reason || 'no_access'; if (cur.session) await db.auth.signOut({ scope: 'local' }).catch(() => {}); return false; }
     if (r.token_hash) {
       const { error } = await db.auth.verifyOtp({ token_hash: r.token_hash, type: 'magiclink' });
       if (error) return false;

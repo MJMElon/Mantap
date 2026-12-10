@@ -4,7 +4,7 @@ import { LangToggle } from '../../components/LangToggle';
 import { ensureDevice, forgetDevice, getWorker, portalMeOrDenied, portCompany, previewWorkerFromAdmin, pickWorkerCompany, refreshWorker, resumeSession, setPortCompany, signOutAdmin, signOutWorker, updateWorker, type PortalMe } from '../../lib/auth';
 import { useI18n } from '../../lib/i18n';
 import { MODULES, machineryOn } from '../../lib/modules';
-import { setMachineryPlace, syncPersonMachinery, syncWorkerMachinery } from '../../lib/cmms';
+import { machineryRefusal, setMachineryPlace, syncPersonMachinery, syncWorkerMachinery } from '../../lib/cmms';
 import { DailyUpdate } from './DailyUpdate';
 import { OfflineBar } from './OfflineBar';
 
@@ -53,7 +53,7 @@ export function MobileHomePage() {
       setWorker(w);
       ensureDevice();
       // Machinery switches (MANTAP User Setting): sign in to / out of CMMS 2 to match, then redraw
-      await syncWorkerMachinery(w.id);
+      setMachReady(syncWorkerMachinery(w.id));
       setMachTick((n) => n + 1);
     });
   }, [navigate]);
@@ -94,6 +94,11 @@ export function MobileHomePage() {
     if (worker.preview) {
       const ok = await (machReady ?? syncPersonMachinery(worker.email, machCo));
       if (!ok) { alert(t('mach_not_ready')); return; }
+    } else {
+      // Worker login: signed in to Machinery when the page opened; refused → say why
+      let ok = await (machReady ?? syncWorkerMachinery(worker.id));
+      if (!ok && machineryRefusal === 'offline') ok = await syncWorkerMachinery(worker.id); // try once more
+      if (!ok) { alert(t(machineryRefusal === 'no_company' ? 'mach_no_company' : machineryRefusal === 'offline' ? 'mach_offline' : 'mach_not_ready')); return; }
     }
     await setMachineryPlace(company, location);
     window.location.href = href;

@@ -1220,7 +1220,7 @@
 <script>
 // APP_BUILD is checked by the auto-refresh guard below.
 // Bump this string whenever code is deployed to force stale cached pages to reload.
-var APP_BUILD = '20261209-129';
+var APP_BUILD = '20261210-130';
 // Mantap: toFixed rounds the binary value, so 1.825 (stored as 1.82499…) became "1.82".
 // Round the decimal value instead (half away from zero): 1.825 → "1.83", 0.125 → "0.13".
 (function () {
@@ -16954,10 +16954,32 @@ function showMobileRainfallTab(tab) {
     if (tab === 'rekod' && !document.getElementById('mobileRfEditId').value) {
         var _dRFTab = I18N[currentLang] || I18N['en'];
         document.getElementById('mobileRfFormTitle').textContent = _dRFTab.mobile_rf_form_add || 'Tambah Rekod Hujan';
-        document.getElementById('mobileRfDate').valueAsDate = new Date();
+        _setRfDate('today');
         document.getElementById('mobileRfMm').value = '';
         clearMobileRainfallPhoto();
     }
+}
+
+// Mantap: the rainfall date uses the same calendar as the Stock form (a text box showing
+// dd/mm/yyyy), so it fits the card on iPhone. v: 'today', 'yyyy-mm-dd' or '' (clear).
+var _rfDateFlatpickr = null;
+function _initRfDateFlatpickr() {
+    if (_rfDateFlatpickr || typeof flatpickr === 'undefined') return;
+    var el = document.getElementById('mobileRfDate');
+    if (!el) return;
+    try {
+        _rfDateFlatpickr = flatpickr(el, { disableMobile: true, dateFormat: 'Y-m-d', altInput: true, altFormat: 'd/m/Y', defaultDate: el.value || 'today' });
+        var alt = _rfDateFlatpickr.altInput;
+        if (alt) alt.style.cssText = 'width:100%;border:1.5px solid #A5D6A7;border-radius:10px;padding:10px 12px;font-size:15px;font-family:Inter,sans-serif;color:#0F172A;background:#fff;box-sizing:border-box;outline:none;';
+    } catch (e) { _rfDateFlatpickr = null; /* flatpickr unavailable: native date box */ }
+}
+function _setRfDate(v) {
+    _initRfDateFlatpickr();
+    var el = document.getElementById('mobileRfDate');
+    if (_rfDateFlatpickr) { if (v) _rfDateFlatpickr.setDate(v === 'today' ? new Date() : v, true); else _rfDateFlatpickr.clear(); return; }
+    if (!el) return;
+    if (v === 'today') { var d = new Date(); el.value = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+    else el.value = v || '';
 }
 
 function showMobileRainfallForm(id) {
@@ -16967,12 +16989,12 @@ function showMobileRainfallForm(id) {
     document.getElementById('mobileRfFormTitle').textContent = isEdit ? (_dRF.mobile_rf_form_edit || 'Edit Rekod Hujan') : (_dRF.mobile_rf_form_add || 'Tambah Rekod Hujan');
     clearMobileRainfallPhoto();
     if (!isEdit) {
-        document.getElementById('mobileRfDate').valueAsDate = new Date();
+        _setRfDate('today');
         document.getElementById('mobileRfMm').value = '';
     } else {
         var r = rainfallTxns.find(function(x) { return String(x.id) === String(id); });
         if (r) {
-            document.getElementById('mobileRfDate').value = r.date;
+            _setRfDate(r.date);
             document.getElementById('mobileRfMm').value   = r.mm;
             if (r.picture) {
                 document.getElementById('mobileRfPreview').src = r.picture;
@@ -16990,7 +17012,7 @@ function editMobileRainfallRecord(id) { showMobileRainfallForm(id); }
 
 function cancelMobileRainfallForm() {
     document.getElementById('mobileRfEditId').value = '';
-    document.getElementById('mobileRfDate').value   = '';
+    _setRfDate('');
     document.getElementById('mobileRfMm').value     = '';
     clearMobileRainfallPhoto();
     showMobileRainfallCardGrid();
@@ -18760,7 +18782,7 @@ function navigateToSection(target) {
     if (target === 'mgmtreport') renderMgmtReport();
     if (target === 'mobile_rainfall') {
         const el = document.getElementById('mobileRfDate');
-        if (el && !el.value) el.valueAsDate = new Date();
+        if (el && !el.value) _setRfDate('today');
         if (typeof showMobileRainfallCardGrid === 'function') showMobileRainfallCardGrid();
     }
     if (target === 'settings') { renderEstatesList(); renderItemsTable(); renderManuringRounds(); renderMrBlocksGrid(); renderFieldMaintRounds(); renderFmBlocksGrid(); renderCiTable(); }

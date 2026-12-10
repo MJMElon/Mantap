@@ -248,8 +248,22 @@ async function peopleWithPortAccess(companyIds: string[] | null): Promise<{ emai
 }
 
 /** Saves a person's Mantap mobile modules on their User Setting row (needs the 20261210 SQL; skipped before it). */
-async function saveMobileModules(email: string, perms: Record<string, string> | null) {
-  const { error } = await serviceClient().from('mantap_portal_users').update({ mobile_permissions: perms }).eq('email', email);
+// mobile_permissions.__loc = { [company id]: [location names] }: the locations this person
+// works on in the phone view, per company (a company not in it: all its locations).
+type LocMap = Record<string, string[]>;
+const locMapOf = (mp: unknown): LocMap => {
+  const l = mp && typeof mp === 'object' ? (mp as { __loc?: unknown }).__loc : null;
+  return l && typeof l === 'object' && !Array.isArray(l) ? l as LocMap : {};
+};
+async function saveMobileModules(email: string, perms: Record<string, string> | null, loc?: { companyId: string; list: string[] | null }) {
+  let value: Record<string, unknown> | null = perms;
+  if (perms) {
+    const { data: was } = await serviceClient().from('mantap_portal_users').select('mobile_permissions').eq('email', email).maybeSingle();
+    const map: LocMap = { ...locMapOf((was as { mobile_permissions?: unknown } | null)?.mobile_permissions) };
+    if (loc) { if (loc.list) map[loc.companyId] = loc.list; else delete map[loc.companyId]; }
+    value = Object.keys(map).length ? { ...perms, __loc: map } : perms;
+  }
+  const { error } = await serviceClient().from('mantap_portal_users').update({ mobile_permissions: value }).eq('email', email);
   if (error) console.warn('[mantap-worker-admin] mobile modules not saved (run the 20261210 SQL):', (error as { message?: string }).message);
 }
 
@@ -289,11 +303,21 @@ Deno.serve(handler(async (req, body) => {
       const { data: pu } = await db.from('mantap_portal_users').select('*').eq('email', me.email).maybeSingle();
       const mp = (pu as { mobile_access?: boolean; mobile_permissions?: Record<string, unknown> | null } | null);
       // What this person may open in the Mantap mobile view (null = not set: everything, as before)
-      const mobile_permissions = mp?.mobile_access && mp.mobile_permissions && typeof mp.mobile_permissions === 'object' ? mp.mobile_permissions : null;
+      const raw = mp?.mobile_access && mp.mobile_permissions && typeof mp.mobile_permissions === 'object' ? mp.mobile_permissions : null;
+      const locMap = locMapOf(raw);
+      const mobile_permissions = raw ? Object.fromEntries(Object.entries(raw).filter(([k]) => k !== '__loc')) : null;
+      const own = await myCompanies(me.email, me.isSuper);
+      // Locations chosen for this person in User Access (per company); none of them left: all
+      for (const [co, list] of Object.entries(locMap)) {
+        const all = own.locations[co];
+        if (!all || !Array.isArray(list)) continue;
+        const kept = all.filter((l) => list.includes(l));
+        if (kept.length) own.locations[co] = kept;
+      }
       // Web unticked and Mobile ticked in User Access: only the mobile view, also for someone with a
       // Plantation Operation account (their PORT rights still work in Plantation Operation itself)
       const webOff = !!mp?.mobile_access && (pu as { web_access?: boolean } | null)?.web_access === false;
-      return { ...me, ...(webOff ? { mobileOnly: true } : {}), mobile_permissions, ...(await myCompanies(me.email, me.isSuper)) };
+      return { ...me, ...(webOff ? { mobileOnly: true } : {}), mobile_permissions, ...own };
     }
 
     case 'portal_list': {
@@ -371,7 +395,14 @@ Deno.serve(handler(async (req, body) => {
         email, name, web_access: web, mobile_access: mobile, updated_at: new Date().toISOString(),
       }));
       // The phone modules (Stock, Rainfall, Machinery): used by a Plantation Operation account's mobile view
-      await saveMobileModules(email, mobile ? access : null);
+      // Locations on the phone in this company (a Plantation Operation account): all ticked = no limit
+      let loc: { companyId: string; list: string[] | null } | undefined;
+      if (mobile && isPortAccount && companyId && Array.isArray(body.mobile_locations) && intranetLocs.length) {
+        const list = [...new Set((body.mobile_locations as unknown[]).map((x) => String(x ?? '').trim()))].filter((x) => intranetLocs.includes(x));
+        if (!list.length) throw new ApiError('err_invalid');
+        loc = { companyId, list: list.length >= intranetLocs.length ? null : list };
+      }
+      await saveMobileModules(email, mobile ? access : null, loc);
       return { ok: true, portAccount: portAccount && mobile };
     }
 
@@ -451,7 +482,14 @@ Deno.serve(handler(async (req, body) => {
         if (!given?.length) throw new ApiError('err_web_needs_intranet', 409);
         permissions.__web = true;
       } else delete permissions.__web;
-      return write(db.from(USERS_TABLE).update({ permissions }).eq('id', w.id));
+      // Locations in this company (ticked in User Access); other companies' stay as they were
+      const update: Record<string, unknown> = { permissions };
+      if (Array.isArray(body.estates) && scope) {
+        const picked = [...new Set((body.estates as unknown[]).map((x) => String(x ?? '').trim()))].filter((x) => scope.has(x));
+        if (!picked.length) throw new ApiError('err_invalid');
+        update.estates = mergeEstates(w.estates, picked, scope);
+      }
+      return write(db.from(USERS_TABLE).update(update).eq('id', w.id));
     }
 
     case 'set_details': {

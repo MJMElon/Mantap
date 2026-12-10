@@ -117,20 +117,24 @@ async function myCompanies(email: string, all = false): Promise<{ companies: { i
   const db = serviceClient();
   // The companies the Intranet gave this person for the Plantation Operation or Mantap icon
   // (saved at each Intranet sign-in; other Intranet modules do not count), plus the companies
-  // set for them in PORT → User Access. The Super Admin: every company the Intranet gives the
-  // Mantap icon (every company only when the Intranet cannot be asked).
+  // set for them in PORT → User Access only when the Intranet gave none. The Super Admin with no
+  // Intranet companies: every company the Intranet gives the Mantap icon (every company only
+  // when the Intranet cannot be asked).
   const who = email.toLowerCase();
   const [{ data: uc }, { data: ua }, md] = await Promise.all([
     db.from('port_user_companies').select('company_id').eq('email', who).in('module', ['stock', 'mantap']),
     db.from('port_user_company_access').select('company_id, status').eq('email', who),
     intranetLocations(),
   ]);
-  const ids = [...new Set([
-    ...((uc ?? []) as { company_id: string }[]).map((r) => r.company_id),
+  // Someone the Intranet gave Plantation Operation / Mantap companies to: ONLY those companies
+  // (a PORT User Access row in another company, or a Super Admin role, does not add more).
+  // Not an Intranet person (e.g. an OPIS PRO account): the companies set in PORT → User Access.
+  const fromIntranet = ((uc ?? []) as { company_id: string }[]).map((r) => r.company_id);
+  const ids = [...new Set(fromIntranet.length ? fromIntranet : [
     ...((ua ?? []) as { company_id: string; status: string }[]).filter((r) => r.status !== 'inactive').map((r) => r.company_id),
     ...(all ? md.moduleCompanyIds : []),
   ])];
-  const every = all && !md.moduleCompanyIds.length;
+  const every = all && !fromIntranet.length && !md.moduleCompanyIds.length;
   if (!ids.length && !every) return { companies: [], locations: {} };
   let cq = db.from('port_companies').select('id, code, name, is_active');
   if (!every) cq = cq.in('id', ids);

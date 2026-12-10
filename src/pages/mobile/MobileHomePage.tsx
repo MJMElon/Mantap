@@ -4,7 +4,7 @@ import { LangToggle } from '../../components/LangToggle';
 import { ensureDevice, forgetDevice, getWorker, portalMeOrDenied, portCompany, previewWorkerFromAdmin, pickWorkerCompany, refreshWorker, resumeSession, setPortCompany, signOutAdmin, signOutWorker, updateWorker, type PortalMe } from '../../lib/auth';
 import { useI18n } from '../../lib/i18n';
 import { MODULES, machineryOn } from '../../lib/modules';
-import { syncWorkerMachinery } from '../../lib/cmms';
+import { syncPersonMachinery, syncWorkerMachinery } from '../../lib/cmms';
 import { DailyUpdate } from './DailyUpdate';
 import { OfflineBar } from './OfflineBar';
 
@@ -80,6 +80,21 @@ export function MobileHomePage() {
     setWorker(previewWorkerFromAdmin(me));
   }, [me]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // A person's own view: Machinery sign-in for the company shown (the tile waits for it)
+  const machCo = worker?.preview ? worker.company_id : undefined;
+  const [machReady, setMachReady] = useState<Promise<boolean> | null>(null);
+  useEffect(() => {
+    if (!worker?.preview || !me) return;
+    setMachReady(syncPersonMachinery(me.email, machCo));
+  }, [me, machCo]); // eslint-disable-line react-hooks/exhaustive-deps
+  async function openMachinery(e: React.MouseEvent<HTMLAnchorElement>, href: string) {
+    if (!worker?.preview) return;
+    e.preventDefault();
+    const ok = await (machReady ?? syncPersonMachinery(worker.email, machCo));
+    if (ok) window.location.href = href;
+    else alert(t('mach_not_ready'));
+  }
+
   if (!worker) return <Navigate to="/m" replace />;
 
   const modules = MODULES.filter((m) => m.allowed(worker));
@@ -138,7 +153,7 @@ export function MobileHomePage() {
           {modules.length > 0 && !worker.estates.length && <div className="empty">{t('no_location')}</div>}
           {why && <div className="empty">{t('stock_bounced')} ({why})</div>}
           {modules.map((m) => (
-            <a key={m.id} className="mod" href={m.href}>
+            <a key={m.id} className="mod" href={m.href} onClick={m.id === 'machinery' ? (e) => openMachinery(e, m.href) : undefined}>
               <span className="mod-icon" style={{ background: `${m.color}1f` }}>{m.icon}</span>
               <span className="mod-name">{m.name[lang]}</span>
             </a>

@@ -1,5 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
-import { supabase } from './supabase';
+import { adminSupabase, supabase } from './supabase';
 
 // Machinery data lives in the CMMS 2 (Machinery Portal) project, not Mantap's own.
 // The person is signed in there through MJM Intranet; the sign-in is kept under the
@@ -48,6 +48,40 @@ export async function syncWorkerMachinery(workerId: number): Promise<boolean> {
     return true;
   } catch {
     return mine;
+  }
+}
+
+// ── A person who opens Mantap as themselves (Intranet / Plantation Operation / OPIS PRO) ──
+// CMMS 2's mantap-login asks Plantation Operation who they are. Their own Machinery login
+// (made by MJM Intranet) is used if they have one; otherwise a phone login kept to the
+// company chosen here and the Machinery items ticked for them in User Access.
+/** Signs this person in to Machinery for this company. true = Machinery can be used. */
+export async function syncPersonMachinery(email: string, companyId: string | undefined): Promise<boolean> {
+  const { data } = await adminSupabase.auth.getSession();
+  const token = data.session?.access_token;
+  if (!token) return false;
+  const db = cmms();
+  const { data: cur } = await db.auth.getSession();
+  const curEmail = cur.session?.user?.email?.toLowerCase() ?? '';
+  if (curEmail && curEmail === email.toLowerCase()) return true; // already in their own Machinery login
+  // Someone else's Machinery login on this phone (not this person's phone login): never used
+  const phoneLogin = curEmail.endsWith('@workers.mantap.app');
+  try {
+    const res = await fetch(`${CMMS_URL}/functions/v1/mantap-login`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', apikey: CMMS_ANON, authorization: `Bearer ${CMMS_ANON}` },
+      body: JSON.stringify({ token, company_id: companyId ?? '', session: true }),
+    });
+    const r = (await res.json().catch(() => ({}))) as { access?: boolean; token_hash?: string };
+    if (!res.ok) return !!cur.session && phoneLogin; // not reachable now: keep what is there
+    if (!r.access) { if (cur.session) await db.auth.signOut({ scope: 'local' }).catch(() => {}); return false; }
+    if (r.token_hash) {
+      const { error } = await db.auth.verifyOtp({ token_hash: r.token_hash, type: 'magiclink' });
+      if (error) return false;
+    }
+    return true;
+  } catch {
+    return !!cur.session && phoneLogin;
   }
 }
 

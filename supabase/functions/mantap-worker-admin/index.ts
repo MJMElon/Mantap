@@ -335,6 +335,12 @@ Deno.serve(handler(async (req, body) => {
       const web = body.web === true, mobile = body.mobile === true;
       if (!me.isSuper && email === me.email && !web) throw new ApiError('err_forbidden', 403); // don't lock yourself out
       const access = accessArg(body.access);
+      // Neither Web nor Mobile for someone not in User Setting yet: nothing to save (no empty record,
+      // which would show them with Web off although Plantation Operation gives them Web by default)
+      if (!web && !mobile) {
+        const { data: row } = await db.from('mantap_portal_users').select('email').eq('email', email).maybeSingle();
+        if (!row) return { ok: true, portAccount: false };
+      }
       const { data: before } = await db.from(USERS_TABLE).select('estates, permissions').eq('email', email).maybeSingle();
       const isPortAccount = !!before && roleOf(before as UserRow) !== WORKER_ROLE;
       let estates: string[] | null = null;

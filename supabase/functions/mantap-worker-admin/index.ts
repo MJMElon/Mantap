@@ -162,11 +162,14 @@ async function authorize(req: Request, companyId: string | null = null) {
     return { email, name: (sa as { name?: string } | null)?.name?.trim() || 'HQ Admin', isSuper: true };
   }
   const p = await getPortalUser(email);
-  if (p?.web_access) return { email, name: p.name || email, isSuper: false };
-  // A Plantation Operation (PORT) Admin or Super Admin opens Worker Manage from PORT
   const { data } = await serviceClient().from(USERS_TABLE).select('name, permissions, status').eq('email', email).maybeSingle();
   const row = data as (UserRow & { permissions?: Record<string, unknown> }) | null;
   const role = row ? roleOf(row) : '';
+  // A Plantation Operation Super Admin (MJM Intranet super admins too) is one here as well,
+  // even with MANTAP Web access of their own
+  if (row && row.status !== 'inactive' && role === 'superadmin') return { email, name: row.name || p?.name || email, isSuper: true };
+  if (p?.web_access) return { email, name: p.name || email, isSuper: false };
+  // A Plantation Operation (PORT) Admin opens Worker Manage from PORT
   if (row && row.status !== 'inactive' && (role === 'admin' || role === 'superadmin')) {
     return { email, name: row.name || email, isSuper: role === 'superadmin' };
   }

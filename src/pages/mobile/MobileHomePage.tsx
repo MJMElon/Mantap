@@ -4,7 +4,7 @@ import { LangToggle } from '../../components/LangToggle';
 import { ensureDevice, forgetDevice, getWorker, portalMeOrDenied, portCompany, previewWorkerFromAdmin, pickWorkerCompany, refreshWorker, resumeSession, setPortCompany, signOutAdmin, signOutWorker, updateWorker, type PortalMe } from '../../lib/auth';
 import { useI18n } from '../../lib/i18n';
 import { MODULES, machineryOn } from '../../lib/modules';
-import { syncPersonMachinery, syncWorkerMachinery } from '../../lib/cmms';
+import { setMachineryPlace, syncPersonMachinery, syncWorkerMachinery } from '../../lib/cmms';
 import { DailyUpdate } from './DailyUpdate';
 import { OfflineBar } from './OfflineBar';
 
@@ -87,12 +87,16 @@ export function MobileHomePage() {
     if (!worker?.preview || !me) return;
     setMachReady(syncPersonMachinery(me.email, machCo));
   }, [me, machCo]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Machinery opens on the company and location chosen here (not the one it used last)
   async function openMachinery(e: React.MouseEvent<HTMLAnchorElement>, href: string) {
-    if (!worker?.preview) return;
+    if (!worker) return;
     e.preventDefault();
-    const ok = await (machReady ?? syncPersonMachinery(worker.email, machCo));
-    if (ok) window.location.href = href;
-    else alert(t('mach_not_ready'));
+    if (worker.preview) {
+      const ok = await (machReady ?? syncPersonMachinery(worker.email, machCo));
+      if (!ok) { alert(t('mach_not_ready')); return; }
+    }
+    await setMachineryPlace(company, location);
+    window.location.href = href;
   }
 
   if (!worker) return <Navigate to="/m" replace />;

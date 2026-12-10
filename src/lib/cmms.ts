@@ -124,3 +124,28 @@ export async function cmmsMachinesFor(company: { id: string; name: string } | nu
   const all = active.filter((m) => !hasDaily || m.daily_status);
   return loc ? all.filter((m) => !m.location_id || m.location_id === loc.id) : all;
 }
+
+// The Machinery screens (machinery/ on this same site) keep the company and the site
+// they work in under these keys. Set them to the company and location chosen on the
+// Mantap home page, so Machinery opens on the same ones.
+const MACH_COMPANY_KEY = 'portal.company';
+const MACH_LOCATION_KEY = 'mjm-fuel-record-location';
+
+/** Points the Machinery screens at this company (Intranet id or name) and location (name). */
+export async function setMachineryPlace(company: { id: string; name: string } | null, location: string): Promise<void> {
+  if (!company || !(await cmmsSignedIn())) return;
+  try {
+    const db = cmms();
+    type Co = { id: string; code: string | null; name: string | null; short_name: string | null; intranet_id: string | null };
+    const { data: cosRaw } = await db.from('machinery_companies').select('id, code, name, short_name, intranet_id');
+    const cos = (cosRaw ?? []) as unknown as Co[];
+    const co = cos.find((c) => key(c.intranet_id) === key(company.id)) || cos.find((c) => [c.name, c.short_name, c.code].map(key).includes(key(company.name)));
+    if (!co) return;
+    localStorage.setItem(MACH_COMPANY_KEY, co.id);
+    const { data: locsRaw } = await db.from('machinery_company_locations').select('id, name, short_name').eq('company_id', co.id);
+    const locs = (locsRaw ?? []) as unknown as { id: string; name: string | null; short_name: string | null }[];
+    const loc = location ? locs.find((l) => [l.name, l.short_name].map(key).includes(key(location))) : undefined;
+    if (loc) localStorage.setItem(MACH_LOCATION_KEY, loc.id);
+    else localStorage.removeItem(MACH_LOCATION_KEY); // the last site was of another company: choose again there
+  } catch { /* Machinery keeps what it had */ }
+}

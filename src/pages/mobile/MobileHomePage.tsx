@@ -3,7 +3,7 @@ import { Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { LangToggle } from '../../components/LangToggle';
 import { ensureDevice, forgetDevice, getWorker, portalMeOrDenied, portCompany, previewWorkerFromAdmin, pickWorkerCompany, refreshWorker, resumeSession, setPortCompany, signOutAdmin, signOutWorker, updateWorker, type PortalMe } from '../../lib/auth';
 import { useI18n } from '../../lib/i18n';
-import { MODULES, machineryOn } from '../../lib/modules';
+import { MACHINERY_SECTIONS, MODULES, machineryOn } from '../../lib/modules';
 import { machineryRefusal, setMachineryPlace, syncPersonMachinery, syncWorkerMachinery } from '../../lib/cmms';
 import { DailyUpdate } from './DailyUpdate';
 import { OfflineBar } from './OfflineBar';
@@ -109,6 +109,12 @@ export function MobileHomePage() {
   const modules = MODULES.filter((m) => m.allowed(worker));
   // Daily update (round button): shown for the modules this person can open
   const has = (id: string) => modules.some((m) => m.id === id);
+  // Machinery Status (any breakdown?): the 'Daily Status Update' tick in User Access. An OPIS PRO /
+  // Intranet person with no Machinery ticks set at all keeps everything (as the Machinery tile).
+  const machSet = MACHINERY_SECTIONS.some((s) => s.id in (worker.permissions ?? {}));
+  const machineryStatusOn = worker.preview
+    ? has('machinery') && (!machSet || machineryOn(worker.permissions, 'mach_daily'))
+    : machineryOn(worker.permissions, 'mach_daily');
   // Plantation Operation structure: company first, then that company's locations.
   // The session only holds the chosen company's locations, so nothing is saved under
   // a location of another company.
@@ -171,7 +177,7 @@ export function MobileHomePage() {
       </main>
 
       {/* Daily update: the round button and its window (rainfall, Machinery Status) */}
-      <DailyUpdate worker={worker} company={company} location={location} hasRain={has('rainfall') && worker.estates.length > 0} hasMachinery={worker.preview ? has('machinery') : machineryOn(worker.permissions, 'mach_daily')} />
+      <DailyUpdate worker={worker} company={company} location={location} hasRain={has('rainfall') && worker.estates.length > 0} hasMachinery={machineryStatusOn} />
 
       {/* ☰ drawer: company, then location */}
       <div className={`drawer-bg${drawer ? ' open' : ''}`} onClick={() => setDrawer(false)} />

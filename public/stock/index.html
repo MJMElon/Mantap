@@ -1220,7 +1220,7 @@
 <script>
 // APP_BUILD is checked by the auto-refresh guard below.
 // Bump this string whenever code is deployed to force stale cached pages to reload.
-var APP_BUILD = '20261211-132';
+var APP_BUILD = '20261211-133';
 // Mantap: toFixed rounds the binary value, so 1.825 (stored as 1.82499…) became "1.82".
 // Round the decimal value instead (half away from zero): 1.825 → "1.83", 0.125 → "0.13".
 (function () {
@@ -16469,7 +16469,8 @@ function renderRainfallReport() {
     // Header rows
     let html = '<thead>';
     html += '<tr>';
-    html += '<th style="' + hdrStyle + '" rowspan="2">' + ((d && d.rf_col_date) || 'Date') + '</th>';
+    // Mantap: the Date column stays on the left when scrolling sideways (as in the Fertilizer / Chemical Issuance Records)
+    html += '<th style="' + hdrStyle + 'left:0;z-index:4;" rowspan="2">' + ((d && d.rf_col_date) || 'Date') + '</th>';
     months.forEach(function(m) { html += '<th style="' + hdrStyle + '">' + m + '</th>'; });
     html += '</tr>';
     html += '<tr>';
@@ -16485,7 +16486,7 @@ function renderRainfallReport() {
     for (let day = 1; day <= 31; day++) {
         const rowBg = day % 2 === 0 ? 'background:#F8FAFC;' : '';
         html += '<tr style="' + rowBg + '">';
-        html += '<td style="' + cellStyle + 'font-weight:600;">' + day + '</td>';
+        html += '<td style="' + cellStyle + 'font-weight:600;position:sticky;left:0;z-index:1;background:#fff;">' + day + '</td>';
         let rowTotal = 0;
         for (let mon = 1; mon <= 12; mon++) {
             const daysInMonth = new Date(rfReportYear, mon, 0).getDate();
@@ -16511,7 +16512,7 @@ function renderRainfallReport() {
     // Totals row
     const totalLbl = (d && d.rf_rpt_total_row) || 'TOTAL';
     html += '<tr>';
-    html += '<td style="' + totStyle + '">' + totalLbl + '</td>';
+    html += '<td style="' + totStyle + 'position:sticky;left:0;z-index:1;">' + totalLbl + '</td>';
     monthTotals.forEach(function(t) {
         html += '<td style="' + totStyle + '">' + (t > 0 ? t.toFixed(2) : '<span style=\'color:#CBD5E1;\'>—</span>') + '</td>';
     });

@@ -1,5 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
-import { supabase } from './supabase';
+import { adminSupabase, supabase } from './supabase';
 
 // Machinery data lives in the CMMS 2 (Machinery Portal) project, not Mantap's own.
 // The person is signed in there through MJM Intranet; the sign-in is kept under the
@@ -24,8 +24,17 @@ export async function cmmsSignedIn(): Promise<boolean> {
 // only those rights. Their CMMS 2 login has this e-mail:
 const workerEmail = (workerId: number) => `mantap-${workerId}@workers.mantap.app`;
 
+/** Why the last worker Machinery sign-in was refused ('no_company', 'no_switch', 'offline', …; '' = none). */
+export let machineryRefusal = '';
+
 /** Signs the worker in to / out of Machinery to match MANTAP User Setting. true = Machinery can be used. */
 export async function syncWorkerMachinery(workerId: number): Promise<boolean> {
+  machineryRefusal = '';
+  const ok = await syncWorkerMachineryNow(workerId);
+  if (!ok && !machineryRefusal) machineryRefusal = 'offline';
+  return ok;
+}
+async function syncWorkerMachineryNow(workerId: number): Promise<boolean> {
   const { data } = await supabase.auth.getSession();
   const token = data.session?.access_token;
   if (!token) return false;
@@ -38,9 +47,9 @@ export async function syncWorkerMachinery(workerId: number): Promise<boolean> {
       headers: { 'content-type': 'application/json', apikey: CMMS_ANON, authorization: `Bearer ${CMMS_ANON}` },
       body: JSON.stringify({ token, session: !mine }),
     });
-    const r = (await res.json().catch(() => ({}))) as { access?: boolean; token_hash?: string };
+    const r = (await res.json().catch(() => ({}))) as { access?: boolean; token_hash?: string; reason?: string };
     if (!res.ok) return mine; // not reachable now: keep what is there
-    if (!r.access) { if (cur.session) await db.auth.signOut({ scope: 'local' }).catch(() => {}); return false; }
+    if (!r.access) { machineryRefusal = r.reason || 'no_access'; if (cur.session) await db.auth.signOut({ scope: 'local' }).catch(() => {}); return false; }
     if (r.token_hash) {
       const { error } = await db.auth.verifyOtp({ token_hash: r.token_hash, type: 'magiclink' });
       if (error) return false;
@@ -48,6 +57,40 @@ export async function syncWorkerMachinery(workerId: number): Promise<boolean> {
     return true;
   } catch {
     return mine;
+  }
+}
+
+// ── A person who opens Mantap as themselves (Intranet / Plantation Operation / OPIS PRO) ──
+// CMMS 2's mantap-login asks Plantation Operation who they are. Their own Machinery login
+// (made by MJM Intranet) is used if they have one; otherwise a phone login kept to the
+// company chosen here and the Machinery items ticked for them in User Access.
+/** Signs this person in to Machinery for this company. true = Machinery can be used. */
+export async function syncPersonMachinery(email: string, companyId: string | undefined): Promise<boolean> {
+  const { data } = await adminSupabase.auth.getSession();
+  const token = data.session?.access_token;
+  if (!token) return false;
+  const db = cmms();
+  const { data: cur } = await db.auth.getSession();
+  const curEmail = cur.session?.user?.email?.toLowerCase() ?? '';
+  if (curEmail && curEmail === email.toLowerCase()) return true; // already in their own Machinery login
+  // Someone else's Machinery login on this phone (not this person's phone login): never used
+  const phoneLogin = curEmail.endsWith('@workers.mantap.app');
+  try {
+    const res = await fetch(`${CMMS_URL}/functions/v1/mantap-login`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', apikey: CMMS_ANON, authorization: `Bearer ${CMMS_ANON}` },
+      body: JSON.stringify({ token, company_id: companyId ?? '', session: true }),
+    });
+    const r = (await res.json().catch(() => ({}))) as { access?: boolean; token_hash?: string };
+    if (!res.ok) return !!cur.session && phoneLogin; // not reachable now: keep what is there
+    if (!r.access) { if (cur.session) await db.auth.signOut({ scope: 'local' }).catch(() => {}); return false; }
+    if (r.token_hash) {
+      const { error } = await db.auth.verifyOtp({ token_hash: r.token_hash, type: 'magiclink' });
+      if (error) return false;
+    }
+    return true;
+  } catch {
+    return !!cur.session && phoneLogin;
   }
 }
 
@@ -89,4 +132,29 @@ export async function cmmsMachinesFor(company: { id: string; name: string } | nu
   const hasDaily = active.some((m) => 'daily_status' in m);
   const all = active.filter((m) => !hasDaily || m.daily_status);
   return loc ? all.filter((m) => !m.location_id || m.location_id === loc.id) : all;
+}
+
+// The Machinery screens (machinery/ on this same site) keep the company and the site
+// they work in under these keys. Set them to the company and location chosen on the
+// Mantap home page, so Machinery opens on the same ones.
+const MACH_COMPANY_KEY = 'portal.company';
+const MACH_LOCATION_KEY = 'mjm-fuel-record-location';
+
+/** Points the Machinery screens at this company (Intranet id or name) and location (name). */
+export async function setMachineryPlace(company: { id: string; name: string } | null, location: string): Promise<void> {
+  if (!company || !(await cmmsSignedIn())) return;
+  try {
+    const db = cmms();
+    type Co = { id: string; code: string | null; name: string | null; short_name: string | null; intranet_id: string | null };
+    const { data: cosRaw } = await db.from('machinery_companies').select('id, code, name, short_name, intranet_id');
+    const cos = (cosRaw ?? []) as unknown as Co[];
+    const co = cos.find((c) => key(c.intranet_id) === key(company.id)) || cos.find((c) => [c.name, c.short_name, c.code].map(key).includes(key(company.name)));
+    if (!co) return;
+    localStorage.setItem(MACH_COMPANY_KEY, co.id);
+    const { data: locsRaw } = await db.from('machinery_company_locations').select('id, name, short_name').eq('company_id', co.id);
+    const locs = (locsRaw ?? []) as unknown as { id: string; name: string | null; short_name: string | null }[];
+    const loc = location ? locs.find((l) => [l.name, l.short_name].map(key).includes(key(location))) : undefined;
+    if (loc) localStorage.setItem(MACH_LOCATION_KEY, loc.id);
+    else localStorage.removeItem(MACH_LOCATION_KEY); // the last site was of another company: choose again there
+  } catch { /* Machinery keeps what it had */ }
 }

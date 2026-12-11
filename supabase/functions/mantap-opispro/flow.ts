@@ -35,7 +35,7 @@ export type FlowError =
   | 'err_opispro_unreachable' | 'err_opispro_not_set_up' | 'err_opispro_no_access';
 
 /** Why an account has no access (shown to the person with the OPIS PRO email that was checked). */
-export type NoAccessWhy = 'no_email' | 'not_in_user_setting' | 'linked_other' | 'no_access_ticked' | 'no_company';
+export type NoAccessWhy = 'no_email' | 'not_in_user_setting' | 'linked_other' | 'no_access_ticked' | 'no_company' | 'pending_access';
 
 export class OpisproError extends Error {
   constructor(public code: FlowError, public logReason = '', public why?: NoAccessWhy, public email?: string) { super(code); }

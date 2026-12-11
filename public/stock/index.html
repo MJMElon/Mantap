@@ -1220,7 +1220,7 @@
 <script>
 // APP_BUILD is checked by the auto-refresh guard below.
 // Bump this string whenever code is deployed to force stale cached pages to reload.
-var APP_BUILD = '20261209-129';
+var APP_BUILD = '20261211-135';
 // Mantap: toFixed rounds the binary value, so 1.825 (stored as 1.82499…) became "1.82".
 // Round the decimal value instead (half away from zero): 1.825 → "1.83", 0.125 → "0.13".
 (function () {
@@ -3278,7 +3278,7 @@ var APP_BUILD = '20261209-129';
                         </div>
                         <div style="margin-bottom:24px;">
                             <label style="display:block;font-size:13px;font-weight:700;color:#374151;margin-bottom:8px;" data-i18n="rf_lbl_photo">Photo (optional)</label>
-                            <div id="mobileRfPhotoCard" onclick="document.getElementById('mobileRfFile').click()" style="width:100%;border:2.5px dashed #4ADE80;border-radius:16px;background:#FAFFF5;padding:28px 16px;display:flex;flex-direction:column;align-items:center;gap:10px;box-sizing:border-box;cursor:pointer;-webkit-tap-highlight-color:transparent;">
+                            <div id="mobileRfPhotoCard" onclick="showPhotoSelectMenu('mobileRf')" style="width:100%;border:2.5px dashed #4ADE80;border-radius:16px;background:#FAFFF5;padding:28px 16px;display:flex;flex-direction:column;align-items:center;gap:10px;box-sizing:border-box;cursor:pointer;-webkit-tap-highlight-color:transparent;">
                                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 40" width="52" height="40" fill="#9CA3AF">
                                     <path d="M17 3L14 8H5C3.3 8 2 9.3 2 11v24c0 1.7 1.3 3 3 3h38c1.7 0 3-1.3 3-3V11c0-1.7-1.3-3-3-3h-9L31 3H17z"/>
                                     <circle cx="24" cy="23" r="9" fill="#E5E7EB"/>
@@ -3287,6 +3287,7 @@ var APP_BUILD = '20261209-129';
                                 </svg>
                                 <input type="file" id="mobileRfFile" accept="image/*" style="display:none;" onchange="previewMobileRainfallPhoto(this)" />
                                 <input type="file" id="mobileRfCamera" accept="image/*" capture="environment" style="display:none;" onchange="previewMobileRainfallPhoto(this)" />
+                                <input type="file" id="mobileRfAnyFile" style="display:none;" onchange="previewMobileRainfallPhoto(this)" />
                                 <div style="font-size:13px;color:#16a34a;font-weight:700;font-family:Inter,sans-serif;" data-i18n="photo_tap_hint">Ketik untuk pilih gambar</div>
                                 <div id="mobileRfPreviewWrap" style="display:none;flex-direction:column;align-items:center;gap:8px;margin-top:4px;" onclick="event.stopPropagation()">
                                     <img id="mobileRfPreview" src="" alt="Preview"
@@ -4832,22 +4833,22 @@ var APP_BUILD = '20261209-129';
     style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:700;align-items:flex-end;justify-content:center;">
     <div onclick="event.stopPropagation()"
         style="background:#fff;width:100%;max-width:520px;border-radius:20px 20px 0 0;box-sizing:border-box;padding-bottom:max(8px,env(safe-area-inset-bottom,0px));overflow:hidden;">
-        <div style="text-align:center;color:#94A3B8;font-size:12px;font-family:Inter,sans-serif;padding:14px 16px 12px;border-bottom:1px solid #F1F5F9;">Pilih Sumber Gambar</div>
+        <div style="text-align:center;color:#94A3B8;font-size:12px;font-family:Inter,sans-serif;padding:14px 16px 12px;border-bottom:1px solid #F1F5F9;" data-i18n="photo_src_title">Pilih Sumber Gambar</div>
         <button onclick="triggerPhotoOption('library')"
             style="width:100%;padding:15px 20px;border:none;background:none;font-size:15px;font-weight:600;color:#0F172A;cursor:pointer;font-family:Inter,sans-serif;display:flex;align-items:center;gap:14px;border-bottom:1px solid #F8FAFC;-webkit-tap-highlight-color:transparent;">
-            <span style="font-size:22px;">🖼️</span> Photo Library
+            <span style="font-size:22px;">🖼️</span> <span data-i18n="photo_src_library">Photo Library</span>
         </button>
         <button onclick="triggerPhotoOption('camera')"
             style="width:100%;padding:15px 20px;border:none;background:none;font-size:15px;font-weight:600;color:#0F172A;cursor:pointer;font-family:Inter,sans-serif;display:flex;align-items:center;gap:14px;border-bottom:1px solid #F8FAFC;-webkit-tap-highlight-color:transparent;">
-            <span style="font-size:22px;">📷</span> Take Photo
+            <span style="font-size:22px;">📷</span> <span data-i18n="photo_src_camera">Take Photo</span>
         </button>
         <button onclick="triggerPhotoOption('file')"
             style="width:100%;padding:15px 20px;border:none;background:none;font-size:15px;font-weight:600;color:#0F172A;cursor:pointer;font-family:Inter,sans-serif;display:flex;align-items:center;gap:14px;border-bottom:1px solid #F1F5F9;-webkit-tap-highlight-color:transparent;">
-            <span style="font-size:22px;">📁</span> Choose File
+            <span style="font-size:22px;">📁</span> <span data-i18n="photo_src_file">Choose File</span>
         </button>
         <button onclick="document.getElementById('photoSelectMenu').style.display='none'"
             style="width:100%;padding:15px 20px;border:none;background:none;font-size:15px;font-weight:700;color:#DC2626;cursor:pointer;font-family:Inter,sans-serif;-webkit-tap-highlight-color:transparent;">
-            Batal
+            <span data-i18n="btn_cancel">Batal</span>
         </button>
     </div>
 </div>
@@ -9996,6 +9997,11 @@ const I18N = {
         txn_lbl_picture:     'Supporting Picture',
         txn_picture_hint:    '(Optional — photo of delivery note, DO, or site)',
         photo_tap_hint:      'Tap to select a photo',
+        photo_src_title:     'Choose Photo Source',
+        photo_src_library:   'Photo Library',
+        photo_src_camera:    'Take Photo',
+        photo_src_file:      'Choose File',
+        photo_not_image:     'Please choose a photo (image file).',
         photo_tap_hint_multi:'Tap to add photos (up to 5)',
         photo_max:           'You can attach up to 5 photos.',
         photo_count:         'photos',
@@ -10543,6 +10549,11 @@ const I18N = {
         txn_lbl_picture:     'Gambar Sokongan',
         txn_picture_hint:    '(Pilihan — gambar nota penghantaran, DO, atau tapak)',
         photo_tap_hint:      'Ketik untuk pilih gambar',
+        photo_src_title:     'Pilih Sumber Gambar',
+        photo_src_library:   'Galeri Foto',
+        photo_src_camera:    'Ambil Gambar',
+        photo_src_file:      'Pilih Fail',
+        photo_not_image:     'Sila pilih gambar (fail imej).',
         photo_tap_hint_multi:'Ketik untuk tambah gambar (maksimum 5)',
         photo_max:           'Maksimum 5 gambar sahaja.',
         photo_count:         'gambar',
@@ -11284,7 +11295,9 @@ function selectEditTxnType(type) {
 
 /* ── Photo source picker ───────────────────────────────────────── */
 var _photoMenuTarget = null;
+var _photoMenuPicking = false;
 function showPhotoSelectMenu(target) {
+    if (_photoMenuPicking) return; // the sheet's own press on the hidden photo input (it sits inside the photo box): don't reopen
     if (_mtpPhotoSets[target] && _mtpPhotoSets[target].length >= MTP_MAX_PHOTOS) { alert(_mtpPhotoText('photo_max', 'You can attach up to 5 photos.')); return; } // Mantap
     _photoMenuTarget = target;
     var menu = document.getElementById('photoSelectMenu');
@@ -11301,9 +11314,11 @@ function triggerPhotoOption(option) {
     var inputId = option === 'camera' ? (prefix + 'PictureCamera') :
                   option === 'file'   ? (prefix + 'PictureFile')   :
                                         (prefix + 'Picture');
+    // Mantap: the rainfall form's own inputs
+    if (prefix === 'mobileRf') inputId = option === 'camera' ? 'mobileRfCamera' : option === 'file' ? 'mobileRfAnyFile' : 'mobileRfFile';
     var inp = document.getElementById(inputId);
     _photoMenuTarget = null;
-    if (inp) inp.click();
+    if (inp) { _photoMenuPicking = true; try { inp.click(); } finally { _photoMenuPicking = false; } }
 }
 
 /* ── Item balance display ──────────────────────────────────────── */
@@ -14632,6 +14647,76 @@ function renderChemByBlock() {
    FERTILIZER APPLICATION RECORD
    ================================================================= */
 
+// Every fertilizer of a manuring round (a round can have two or more), each with its own
+// stock balance (they are separate items in the store). Rows: one per date per fertilizer,
+// of the records tagged to the round. Figures in kg; toDisp converts with that item's kg per unit.
+function _fertRoundLedger(round, roundBlocks, fromFilter, toFilter, useBase) {
+    const ids = [];
+    const add = (id) => { if (id != null && id !== '' && !ids.some(x => String(x) === String(id))) ids.push(id); };
+    add(round.fertilizerItemId);
+    (Array.isArray(round.fertilizers) ? round.fertilizers : []).forEach(f => add(f && f.itemId));
+    const info = ids.map((id, order) => {
+        const it  = items.find(i => String(i.id) === String(id));
+        const f   = (Array.isArray(round.fertilizers) ? round.fertilizers : []).find(x => x && String(x.itemId) === String(id));
+        const kpu = parseFloat(f && f.kgPerUnit) || (it ? parseFloat(it.qtyPerUnit) : 0) || getKgPerUnit(round);
+        const name = (it && it.name) || (f && f.name) || (String(id) === String(round.fertilizerItemId) ? round.fertilizerName : '') || '-';
+        return { id, order, name, kpu, bfKg: 0 };
+    });
+    const isRound = (t) => t.manuringRoundId && String(t.manuringRoundId) === String(round.id);
+    const ofRound = (t) => ids.some(id => String(id) === String(t.itemId));
+    const clean   = (v) => { const r = Math.round(v * 1e6) / 1e6; return r === 0 ? 0 : r; };
+    let first = '';
+    transactions.forEach(t => { if (isRound(t) && ofRound(t) && t.date && (!first || t.date < first)) first = t.date; });
+    const cutoff = fromFilter || first;
+    const rows = [];
+    info.forEach(f => {
+        let bal = 0; const byDate = {}; f.tl = []; f.days = {};
+        transactions.filter(t => String(t.itemId) === String(f.id)).slice()
+            .sort((a, b) => ((a.date || '') < (b.date || '') ? -1 : (a.date || '') > (b.date || '') ? 1 : 0))
+            .forEach(t => {
+                const q = parseFloat(t.qty) || 0;
+                if (t.type === 'Out') bal -= q; else if (t.type === 'In' || t.type === 'Adj') bal += q;
+                bal = clean(bal);
+                const dt = t.date || '';
+                f.tl.push([dt, bal]);
+                if (cutoff && dt < cutoff) f.bfKg = bal;
+                if (!isRound(t)) return;
+                if (fromFilter && dt < fromFilter) return;
+                if (toFilter && dt > toFilter) return;
+                let row = byDate[dt];
+                if (!row) {
+                    row = byDate[dt] = { dt, itemId: f.id, itemName: f.name, order: f.order, qtyInKg: 0, blockOuts: {}, lastBal: 0 };
+                    roundBlocks.forEach(b => { row.blockOuts[b] = 0; });
+                    rows.push(row); f.days[dt] = 1;
+                }
+                if (t.type === 'In' || t.type === 'Adj') row.qtyInKg += q;
+                if (t.type === 'Out' && Object.prototype.hasOwnProperty.call(row.blockOuts, t.location || '')) row.blockOuts[t.location] += q;
+                row.lastBal = bal;
+            });
+    });
+    rows.sort((a, b) => a.dt < b.dt ? -1 : a.dt > b.dt ? 1 : a.order - b.order);
+    const kpuOf = (id) => { const f = info.find(x => String(x.id) === String(id)); return f ? f.kpu : getKgPerUnit(round); };
+    // Combined balance: every fertilizer's balance added together at each row
+    const balEnd = (f, dt, strict) => { let b = 0; for (const [d, v] of f.tl) { if (strict ? d < dt : d <= dt) b = v; else break; } return b; };
+    rows.forEach(row => {
+        row.combBal = clean(info.reduce((sum, g) => sum + (String(g.id) === String(row.itemId) ? row.lastBal
+            : balEnd(g, row.dt, !!(g.days[row.dt] && g.order > row.order))), 0));
+    });
+    const sameKpu = info.every(f => f.kpu > 0 && Math.abs(f.kpu - info[0].kpu) < 1e-9);
+    const balInKg = info.length > 1 && !useBase && !sameKpu;
+    const firstIt = info.length ? items.find(i => String(i.id) === String(info[0].id)) : null;
+    return {
+        balInKg, baseUnit: (firstIt && (firstIt.baseUnit || firstIt.unit)) || 'kg',
+        combBfKg: clean(info.reduce((sum, f) => sum + f.bfKg, 0)),
+        balDisp: (kg) => balInKg ? kg : ((useBase || !(info.length && info[0].kpu > 0)) ? kg : kg / info[0].kpu),
+        multi: info.length > 1, info, rows,
+        names: info.map(f => f.name).join(' + '),
+        bfKg: info.length ? info[0].bfKg : 0,
+        firstId: info.length ? info[0].id : null,
+        toDisp: (kg, id) => { const k = kpuOf(id); return (useBase || !(k > 0)) ? kg : kg / k; },
+    };
+}
+
 function renderFertRecord() {
     const d = I18N[currentLang] || I18N['en'];
 
@@ -14704,60 +14789,10 @@ function renderFertRecord() {
     const totalPct     = totalBudget > 0 ? (totalApplied / totalBudget) * 100 : 0;
     const totalPalms   = blockSummary.reduce((s, b) => s + b.palms, 0);
 
-    // ── All item txns with cumulative running balance (all rounds, all time) ──
-    const allItemTxns = transactions
-        .filter(t => String(t.itemId) === String(itemId))
-        .slice()
-        .sort((a, b) => ((a.date || '') < (b.date || '') ? -1 : (a.date || '') > (b.date || '') ? 1 : 0));
-
-    let runBal = 0;
-    const txnWithBal = allItemTxns.map(t => {
-        const q = parseFloat(t.qty) || 0;
-        if (t.type === 'In')  runBal += q;
-        if (t.type === 'Out') runBal -= q;
-        if (t.type === 'Adj') runBal += q;
-        return Object.assign({}, t, { _bal: _mtpQ(runBal) });
-    });
-
-    // ── Bring Forward = balance just before this round's earliest tagged transaction ──
-    const roundFirstDate = txnWithBal
-        .filter(t => t.manuringRoundId && String(t.manuringRoundId) === String(round.id) && t.date)
-        .reduce((min, t) => !min || t.date < min ? t.date : min, '');
-    const bfCutoff = fromFilter || roundFirstDate;
-    let bfQty = 0;
-    if (bfCutoff) {
-        const bfRows = txnWithBal.filter(t => (t.date || '') < bfCutoff);
-        bfQty = bfRows.length > 0 ? bfRows[bfRows.length - 1]._bal : 0;
-    }
-    const bfPkg = _fu.toDisplay(bfQty);
-
-    // ── Filter display: In/Adj tagged to this round + Out for this round only ──
-    let display = txnWithBal.filter(t => {
-        if (t.type === 'Out') return String(t.manuringRoundId) === String(round.id);
-        // In / Adj: only show if explicitly tagged to this round
-        return t.manuringRoundId && String(t.manuringRoundId) === String(round.id);
-    });
-    if (fromFilter) display = display.filter(t => (t.date || '') >= fromFilter);
-    if (toFilter)   display = display.filter(t => (t.date || '') <= toFilter);
-
-    // Group by date
-    const dateMap = {};
-    display.forEach(t => {
-        const dt = t.date || '';
-        if (!dateMap[dt]) {
-            dateMap[dt] = { dt, qtyInKg: 0, blockOuts: {}, lastBal: 0 };
-            roundBlocks.forEach(b => { dateMap[dt].blockOuts[b] = 0; });
-        }
-        if (t.type === 'In' || t.type === 'Adj') dateMap[dt].qtyInKg += parseFloat(t.qty) || 0;
-        if (t.type === 'Out') {
-            const b = t.location || '';
-            if (Object.prototype.hasOwnProperty.call(dateMap[dt].blockOuts, b)) {
-                dateMap[dt].blockOuts[b] += parseFloat(t.qty) || 0;
-            }
-        }
-        dateMap[dt].lastBal = t._bal;
-    });
-    const dateRows = Object.values(dateMap).sort((a, b) => a.dt < b.dt ? -1 : a.dt > b.dt ? 1 : 0);
+    // Every fertilizer of the round (one or more), each with its own balance
+    const _lg = _fertRoundLedger(round, roundBlocks, fromFilter, toFilter, _fu.useBase);
+    const dateRows = _lg.rows;
+    const bfPkg = _lg.toDisp(_lg.bfKg, _lg.firstId);
 
     // ── Build HTML ─────────────────────────────────────────────────
 
@@ -14776,7 +14811,7 @@ function renderFertRecord() {
             </div>
             <div>
                 <span style="font-size:12px;font-weight:600;color:#555;">Item: </span>
-                <span style="font-size:13px;font-weight:700;word-break:break-word;">${round.fertilizerName || (fertItem && fertItem.name) || '-'}</span>
+                <span style="font-size:13px;font-weight:700;word-break:break-word;">${_lg.multi ? _lg.names : (round.fertilizerName || (fertItem && fertItem.name) || '-')}</span>
             </div>
         </div>`;
 
@@ -14829,11 +14864,11 @@ function renderFertRecord() {
     // Status line with Bring Forward
     const statusHtml = `<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:14px;padding:6px 2px;border-bottom:1px solid #f0f0f0;">
         <p style="font-size:13px;font-weight:600;color:${totalPctClr};margin:0;">${totalPct >= 95 ? '&gt; 95% ' : totalPct.toFixed(1) + '% '}${d.fr_status_completed || 'Completed'}</p>
-        <p style="font-size:13px;color:#555;margin:0;">${d.fr_bring_forward || 'Bring Forward'} : <strong>${_fu.fmt(bfPkg)} ${_fu.unit}</strong></p>
+        <p style="font-size:13px;color:#555;margin:0;">${d.fr_bring_forward || 'Bring Forward'} : <strong>${_lg.multi ? _fu.fmt(_lg.balDisp(_lg.combBfKg)) + ' ' + (_lg.balInKg ? _lg.baseUnit : _fu.unit) : _fu.fmt(bfPkg) + ' ' + _fu.unit}</strong></p>
     </div>`;
 
     // Detail pivot table
-    const nCols   = 2 + roundBlocks.length + 2; // Date + QtyIn + blocks + TotalOut + Balance
+    const nCols   = 2 + roundBlocks.length + 2 + (_lg.multi ? 1 : 0); // Date + QtyIn + blocks + TotalOut + Balance
     const blockHdrs = roundBlocks.map(b => {
         const palms = _mtpBlockPalms(round, b); // Mantap: from Estate Info
         return `<th style="padding:5px 8px;text-align:right;border:1px solid #dcfce7;min-width:80px;background:#dcfce7;">${b}<br/><span style="font-weight:400;font-size:11px;">${palms.toLocaleString()} palms</span></th>`;
@@ -14845,18 +14880,19 @@ function renderFertRecord() {
         detailRows = `<tr><td colspan="${nCols}" style="padding:14px;text-align:center;color:#9ca3af;">${d.fr_no_data || 'No records found.'}</td></tr>`;
     } else {
         detailRows = dateRows.map(row => {
-            const qtyInPkg   = _fu.toDisplay(row.qtyInKg);
+            const qtyInPkg   = _lg.toDisp(row.qtyInKg, row.itemId);
             const blockCells = roundBlocks.map(b => {
                 const outKg  = row.blockOuts[b] || 0;
-                const outPkg = _fu.toDisplay(outKg);
+                const outPkg = _lg.toDisp(outKg, row.itemId);
                 return `<td style="padding:5px 8px;text-align:right;border-bottom:1px solid #f0fdf4;font-size:13px;">${outPkg > 0 ? _fu.fmt(outPkg) : '<span style="color:#d1d5db;">-</span>'}</td>`;
             }).join('');
             const totalOutKg  = roundBlocks.reduce((s, b) => s + (row.blockOuts[b] || 0), 0);
-            const totalOutPkg = _fu.toDisplay(totalOutKg);
-            const balPkg      = _fu.toDisplay(row.lastBal);
+            const totalOutPkg = _lg.toDisp(totalOutKg, row.itemId);
+            const balPkg      = _lg.balDisp(row.combBal);
             const balStyle    = balPkg < 0 ? 'color:#dc2626;font-weight:700;' : 'font-weight:600;';
             return `<tr style="border-bottom:1px solid #f0fdf4;" onmouseover="this.style.background='#f0fdf4';this.cells[0].style.background='#f0fdf4'" onmouseout="this.style.background='';this.cells[0].style.background='#fff'">
                 <td style="padding:5px 8px;font-size:13px;white-space:nowrap;position:sticky;left:0;z-index:1;background:#fff;">${_mtpDmy(row.dt)}</td>
+                ${_lg.multi ? '<td style="padding:5px 8px;font-size:13px;white-space:nowrap;">' + row.itemName + '</td>' : ''}
                 <td style="padding:5px 8px;text-align:right;font-size:13px;color:#15803d;">${qtyInPkg > 0 ? _fu.fmt(qtyInPkg) : '<span style="color:#d1d5db;">-</span>'}</td>
                 ${blockCells}
                 <td style="padding:5px 8px;text-align:right;font-size:13px;font-weight:600;">${totalOutPkg > 0 ? _fu.fmt(totalOutPkg) : '<span style="color:#d1d5db;">-</span>'}</td>
@@ -14871,10 +14907,11 @@ function renderFertRecord() {
                 <thead style="position:sticky;top:0;z-index:3;background:#dcfce7;color:#166534;">
                     <tr>
                         <th rowspan="2" style="padding:6px 8px;text-align:left;border:1px solid #bbf7d0;position:sticky;left:0;z-index:4;background:#dcfce7;">${d.col_date || 'Date'}</th>
+                        ${_lg.multi ? '<th rowspan="2" style="padding:6px 8px;text-align:left;border:1px solid #bbf7d0;background:#dcfce7;">' + (d.col_item || 'Item') + '</th>' : ''}
                         <th rowspan="2" style="padding:6px 8px;text-align:right;border:1px solid #bbf7d0;background:#dcfce7;">${d.fr_col_qty_in || 'Quantity In'} (${_fu.unit})</th>
                         <th colspan="${roundBlocks.length}" style="padding:6px 8px;text-align:center;background:#fef9c3;color:#92400e;border:1px solid #fde68a;">${d.fr_col_qty_out || 'Quantity Out'} (${_fu.unit})</th>
                         <th rowspan="2" style="padding:6px 8px;text-align:right;border:1px solid #bbf7d0;background:#dcfce7;">${d.fr_col_total_out || 'Total Quantity Out'} (${_fu.unit})</th>
-                        <th rowspan="2" style="padding:6px 8px;text-align:right;border:1px solid #bbf7d0;background:#dcfce7;">${d.col_balance || 'Balance'} (${_fu.unit})</th>
+                        <th rowspan="2" style="padding:6px 8px;text-align:right;border:1px solid #bbf7d0;background:#dcfce7;">${d.col_balance || 'Balance'} (${_lg.balInKg ? _lg.baseUnit : _fu.unit})</th>
                     </tr>
                     <tr>
                         ${blockHdrs}
@@ -14913,58 +14950,11 @@ function _getFertRecordPivotData() {
     const totalBudget  = blockSummary.reduce((s, b) => s + b.budgetPkg, 0);
     const totalPct     = totalBudget > 0 ? (totalApplied / totalBudget) * 100 : 0;
 
-    let runBal = 0;
-    const txnWithBal = transactions
-        .filter(t => String(t.itemId) === String(itemId))
-        .slice()
-        .sort((a, b) => ((a.date||'') < (b.date||'') ? -1 : (a.date||'') > (b.date||'') ? 1 : 0))
-        .map(t => {
-            const q = parseFloat(t.qty) || 0;
-            if (t.type === 'In')  runBal += q;
-            if (t.type === 'Out') runBal -= q;
-            if (t.type === 'Adj') runBal += q;
-            return Object.assign({}, t, { _bal: _mtpQ(runBal) });
-        });
+    const _lg = _fertRoundLedger(round, roundBlocks, fromFilter, toFilter, _fu.useBase);
+    const dateRows = _lg.rows;
+    const bfPkg = _lg.toDisp(_lg.bfKg, _lg.firstId);
 
-    // ── Bring Forward = balance just before this round's earliest tagged transaction ──
-    const _roundFirstDate = txnWithBal
-        .filter(t => t.manuringRoundId && String(t.manuringRoundId) === String(round.id) && t.date)
-        .reduce((min, t) => !min || t.date < min ? t.date : min, '');
-    const _bfCutoff = fromFilter || _roundFirstDate;
-    let _bfQty = 0;
-    if (_bfCutoff) {
-        const _bfRows = txnWithBal.filter(t => (t.date||'') < _bfCutoff);
-        _bfQty = _bfRows.length > 0 ? _bfRows[_bfRows.length - 1]._bal : 0;
-    }
-    const bfPkg = _fu.toDisplay(_bfQty);
-
-    // ── Filter display: In/Adj tagged to this round + Out for this round only ──
-    let display = txnWithBal.filter(t => {
-        if (t.type === 'Out') return String(t.manuringRoundId) === String(round.id);
-        return t.manuringRoundId && String(t.manuringRoundId) === String(round.id);
-    });
-    if (fromFilter) display = display.filter(t => (t.date||'') >= fromFilter);
-    if (toFilter)   display = display.filter(t => (t.date||'') <= toFilter);
-
-    const dateMap = {};
-    display.forEach(t => {
-        const dt = t.date || '';
-        if (!dateMap[dt]) {
-            dateMap[dt] = { dt, qtyInKg: 0, blockOuts: {}, lastBal: 0 };
-            roundBlocks.forEach(b => { dateMap[dt].blockOuts[b] = 0; });
-        }
-        if (t.type === 'In' || t.type === 'Adj') dateMap[dt].qtyInKg += parseFloat(t.qty) || 0;
-        if (t.type === 'Out') {
-            const b = t.location || '';
-            if (Object.prototype.hasOwnProperty.call(dateMap[dt].blockOuts, b)) {
-                dateMap[dt].blockOuts[b] += parseFloat(t.qty) || 0;
-            }
-        }
-        dateMap[dt].lastBal = t._bal;
-    });
-    const dateRows = Object.values(dateMap).sort((a, b) => a.dt < b.dt ? -1 : a.dt > b.dt ? 1 : 0);
-
-    return { round, kgPerUnit, pkgUnit: _fu.unit, _fu, roundBlocks, blockSummary, totalApplied, totalBudget, totalPct, dateRows, bfPkg };
+    return { round, kgPerUnit, pkgUnit: _fu.unit, _fu, roundBlocks, blockSummary, totalApplied, totalBudget, totalPct, dateRows, bfPkg, _lg };
 }
 
 function clearFertRecord() {
@@ -14977,7 +14967,7 @@ function exportFertRecord() {
     if (typeof XLSX === 'undefined') { alert('Excel library not loaded.'); return; }
     const data = _getFertRecordPivotData();
     if (!data) { alert('Please select a Manuring Round first.'); return; }
-    const { round, kgPerUnit, pkgUnit, _fu, roundBlocks, blockSummary, totalApplied, totalBudget, totalPct, dateRows, bfPkg } = data;
+    const { round, kgPerUnit, pkgUnit, _fu, roundBlocks, blockSummary, totalApplied, totalBudget, totalPct, dateRows, bfPkg, _lg } = data;
 
     if (dateRows.length === 0) { alert('No data to export.'); return; }
 
@@ -14987,7 +14977,7 @@ function exportFertRecord() {
     wsRows.push([]);
     // Header info
     wsRows.push(['Manuring Round:', round.name, '', '', '', 'kg Per Palm:', round.kgPerPalm + ' Kg']);
-    wsRows.push(['Item:', round.fertilizerName || '']);
+    wsRows.push(['Item:', _lg.multi ? _lg.names : (round.fertilizerName || '')]);
     wsRows.push([]);
 
     // Summary headers
@@ -14998,28 +14988,29 @@ function exportFertRecord() {
     wsRows.push([]);
 
     // Bring Forward
-    wsRows.push(['', '', 'Bring Forward :', parseFloat((bfPkg || 0).toFixed(2))]);
+    if (_lg.multi) wsRows.push(['', '', 'Bring Forward :', parseFloat(_lg.balDisp(_lg.combBfKg).toFixed(2))]);
+    else wsRows.push(['', '', 'Bring Forward :', parseFloat((bfPkg || 0).toFixed(2))]);
     wsRows.push([]);
 
     // Detail headers
     const blockCols = roundBlocks.length;
-    wsRows.push(['Date', 'Quantity In (' + pkgUnit + ')', ...roundBlocks.map(b => {
+    wsRows.push(['Date', ...(_lg.multi ? ['Item'] : []), 'Quantity In (' + pkgUnit + ')', ...roundBlocks.map(b => {
         const palms = _mtpBlockPalms(round, b); // Mantap: from Estate Info
         return b + '\n(' + palms.toLocaleString() + ' palms)';
-    }), 'Total Quantity Out (' + pkgUnit + ')', 'Balance (' + pkgUnit + ')']);
+    }), 'Total Quantity Out (' + pkgUnit + ')', 'Balance (' + (_lg.balInKg ? _lg.baseUnit : pkgUnit) + ')']);
 
     // Detail rows
     dateRows.forEach(row => {
-        const qtyInPkg   = _fu.toDisplay(row.qtyInKg);
+        const qtyInPkg   = _lg.toDisp(row.qtyInKg, row.itemId);
         const blockVals  = roundBlocks.map(b => {
             const outKg  = row.blockOuts[b] || 0;
-            const outPkg = _fu.toDisplay(outKg);
+            const outPkg = _lg.toDisp(outKg, row.itemId);
             return outPkg > 0 ? parseFloat(outPkg.toFixed(2)) : '';
         });
         const totalOutKg  = roundBlocks.reduce((s, b) => s + (row.blockOuts[b] || 0), 0);
-        const totalOutPkg = _fu.toDisplay(totalOutKg);
-        const balPkg      = _fu.toDisplay(row.lastBal);
-        wsRows.push([_mtpDmy(row.dt), qtyInPkg > 0 ? parseFloat(qtyInPkg.toFixed(2)) : '', ...blockVals, parseFloat(totalOutPkg.toFixed(2)), parseFloat(balPkg.toFixed(2))]);
+        const totalOutPkg = _lg.toDisp(totalOutKg, row.itemId);
+        const balPkg      = _lg.balDisp(row.combBal);
+        wsRows.push([_mtpDmy(row.dt), ...(_lg.multi ? [row.itemName] : []), qtyInPkg > 0 ? parseFloat(qtyInPkg.toFixed(2)) : '', ...blockVals, parseFloat(totalOutPkg.toFixed(2)), parseFloat(balPkg.toFixed(2))]);
     });
 
     const ws = XLSX.utils.aoa_to_sheet(wsRows);
@@ -16454,7 +16445,8 @@ function renderRainfallReport() {
     // Header rows
     let html = '<thead>';
     html += '<tr>';
-    html += '<th style="' + hdrStyle + '" rowspan="2">' + ((d && d.rf_col_date) || 'Date') + '</th>';
+    // Mantap: the Date column stays on the left when scrolling sideways (as in the Fertilizer / Chemical Issuance Records)
+    html += '<th style="' + hdrStyle + 'left:0;z-index:4;" rowspan="2">' + ((d && d.rf_col_date) || 'Date') + '</th>';
     months.forEach(function(m) { html += '<th style="' + hdrStyle + '">' + m + '</th>'; });
     html += '</tr>';
     html += '<tr>';
@@ -16470,7 +16462,7 @@ function renderRainfallReport() {
     for (let day = 1; day <= 31; day++) {
         const rowBg = day % 2 === 0 ? 'background:#F8FAFC;' : '';
         html += '<tr style="' + rowBg + '">';
-        html += '<td style="' + cellStyle + 'font-weight:600;">' + day + '</td>';
+        html += '<td style="' + cellStyle + 'font-weight:600;position:sticky;left:0;z-index:1;background:#fff;">' + day + '</td>';
         let rowTotal = 0;
         for (let mon = 1; mon <= 12; mon++) {
             const daysInMonth = new Date(rfReportYear, mon, 0).getDate();
@@ -16496,7 +16488,7 @@ function renderRainfallReport() {
     // Totals row
     const totalLbl = (d && d.rf_rpt_total_row) || 'TOTAL';
     html += '<tr>';
-    html += '<td style="' + totStyle + '">' + totalLbl + '</td>';
+    html += '<td style="' + totStyle + 'position:sticky;left:0;z-index:1;">' + totalLbl + '</td>';
     monthTotals.forEach(function(t) {
         html += '<td style="' + totStyle + '">' + (t > 0 ? t.toFixed(2) : '<span style=\'color:#CBD5E1;\'>—</span>') + '</td>';
     });
@@ -16532,6 +16524,7 @@ function _compressImageDataUrl(dataUrl, maxPx, quality, callback) {
 // ── Mobile-only rainfall add form ────────────────────────────────────
 function previewMobileRainfallPhoto(input) {
     if (!input.files || !input.files[0]) return;
+    if (input.files[0].type && !/^image\//.test(input.files[0].type)) { alert(_mtpPhotoText('photo_not_image', 'Please choose a photo (image file).')); input.value = ''; return; }
     const reader = new FileReader();
     reader.onload = function(e) {
         _compressImageDataUrl(e.target.result, 800, 0.6, function(compressed) {
@@ -16548,6 +16541,7 @@ function clearMobileRainfallPhoto() {
     document.getElementById('mobileRfClearBtn').style.display = 'none';
     document.getElementById('mobileRfFile').value = '';
     document.getElementById('mobileRfCamera').value = '';
+    var _rfAny = document.getElementById('mobileRfAnyFile'); if (_rfAny) _rfAny.value = '';
 }
 function _doSaveMobileRainfallTxn(picture) {
     var date   = document.getElementById('mobileRfDate').value;
@@ -16954,10 +16948,32 @@ function showMobileRainfallTab(tab) {
     if (tab === 'rekod' && !document.getElementById('mobileRfEditId').value) {
         var _dRFTab = I18N[currentLang] || I18N['en'];
         document.getElementById('mobileRfFormTitle').textContent = _dRFTab.mobile_rf_form_add || 'Tambah Rekod Hujan';
-        document.getElementById('mobileRfDate').valueAsDate = new Date();
+        _setRfDate('today');
         document.getElementById('mobileRfMm').value = '';
         clearMobileRainfallPhoto();
     }
+}
+
+// Mantap: the rainfall date uses the same calendar as the Stock form (a text box showing
+// dd/mm/yyyy), so it fits the card on iPhone. v: 'today', 'yyyy-mm-dd' or '' (clear).
+var _rfDateFlatpickr = null;
+function _initRfDateFlatpickr() {
+    if (_rfDateFlatpickr || typeof flatpickr === 'undefined') return;
+    var el = document.getElementById('mobileRfDate');
+    if (!el) return;
+    try {
+        _rfDateFlatpickr = flatpickr(el, { disableMobile: true, dateFormat: 'Y-m-d', altInput: true, altFormat: 'd/m/Y', defaultDate: el.value || 'today' });
+        var alt = _rfDateFlatpickr.altInput;
+        if (alt) alt.style.cssText = 'width:100%;border:1.5px solid #A5D6A7;border-radius:10px;padding:10px 12px;font-size:15px;font-family:Inter,sans-serif;color:#0F172A;background:#fff;box-sizing:border-box;outline:none;';
+    } catch (e) { _rfDateFlatpickr = null; /* flatpickr unavailable: native date box */ }
+}
+function _setRfDate(v) {
+    _initRfDateFlatpickr();
+    var el = document.getElementById('mobileRfDate');
+    if (_rfDateFlatpickr) { if (v) _rfDateFlatpickr.setDate(v === 'today' ? new Date() : v, true); else _rfDateFlatpickr.clear(); return; }
+    if (!el) return;
+    if (v === 'today') { var d = new Date(); el.value = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+    else el.value = v || '';
 }
 
 function showMobileRainfallForm(id) {
@@ -16967,12 +16983,12 @@ function showMobileRainfallForm(id) {
     document.getElementById('mobileRfFormTitle').textContent = isEdit ? (_dRF.mobile_rf_form_edit || 'Edit Rekod Hujan') : (_dRF.mobile_rf_form_add || 'Tambah Rekod Hujan');
     clearMobileRainfallPhoto();
     if (!isEdit) {
-        document.getElementById('mobileRfDate').valueAsDate = new Date();
+        _setRfDate('today');
         document.getElementById('mobileRfMm').value = '';
     } else {
         var r = rainfallTxns.find(function(x) { return String(x.id) === String(id); });
         if (r) {
-            document.getElementById('mobileRfDate').value = r.date;
+            _setRfDate(r.date);
             document.getElementById('mobileRfMm').value   = r.mm;
             if (r.picture) {
                 document.getElementById('mobileRfPreview').src = r.picture;
@@ -16990,7 +17006,7 @@ function editMobileRainfallRecord(id) { showMobileRainfallForm(id); }
 
 function cancelMobileRainfallForm() {
     document.getElementById('mobileRfEditId').value = '';
-    document.getElementById('mobileRfDate').value   = '';
+    _setRfDate('');
     document.getElementById('mobileRfMm').value     = '';
     clearMobileRainfallPhoto();
     showMobileRainfallCardGrid();
@@ -18760,7 +18776,7 @@ function navigateToSection(target) {
     if (target === 'mgmtreport') renderMgmtReport();
     if (target === 'mobile_rainfall') {
         const el = document.getElementById('mobileRfDate');
-        if (el && !el.value) el.valueAsDate = new Date();
+        if (el && !el.value) _setRfDate('today');
         if (typeof showMobileRainfallCardGrid === 'function') showMobileRainfallCardGrid();
     }
     if (target === 'settings') { renderEstatesList(); renderItemsTable(); renderManuringRounds(); renderMrBlocksGrid(); renderFieldMaintRounds(); renderFmBlocksGrid(); renderCiTable(); }

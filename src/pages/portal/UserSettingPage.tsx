@@ -5,7 +5,7 @@ import { useErrorText, useI18n } from '../../lib/i18n';
 import { MACHINERY_SECTIONS, STOCK_SECTIONS, stockAccess } from '../../lib/modules';
 import type { Worker } from '../../lib/types';
 import {
-  removePortalUser, deleteWorker, listPortalUsers, listWorkers, resetWorkerPassword, setWorkerStatus, type PortalUser,
+  removePortalUser, deleteWorker, listPortalUsers, listWorkers, setWorkerStatus, type PortalUser,
 } from '../../lib/workers';
 import { PortalUserDialog } from './PortalUserDialog';
 import { WorkerDialog } from './WorkerDialog';
@@ -52,12 +52,6 @@ export function UserSettingPage() {
   const adminList = useMemo(() => (users ?? []).filter((u) => !s || u.name.toLowerCase().includes(s) || u.email.toLowerCase().includes(s)), [users, s]);
   const workerList = useMemo(() => (workers ?? []).filter((w) => !s || w.name.toLowerCase().includes(s) || toUserId(w.email).includes(s)), [workers, s]);
 
-  function resetPassword(w: Worker) {
-    const pw = prompt(`${t('new_password')} — ${w.name}`);
-    if (pw == null) return;
-    if (pw.length < 6) { alert(t('pw_short')); return; }
-    run(async () => { await resetWorkerPassword(w.id, pw); alert(t('saved')); });
-  }
 
   return (
     <section className="stack">
@@ -136,7 +130,7 @@ export function UserSettingPage() {
                     <td><strong>{w.name}</strong></td>
                     <td>{toUserId(w.email)}</td>
                     <td><span className="pill role-worker">{t('role_worker')}</span></td>
-                    <td>{w.estates.length ? w.estates.map((n) => <span key={n} className="pill est">{n}</span>) : <span className="muted">—</span>}</td>
+                    <td>{w.estates.length ? w.estates.map((n) => <span key={n} className="pill est">{n}</span>) : <span className="pill wait">{t('waiting_setup')}</span>}</td>
                     <td>
                       {access.length ? access.map((x) => {
                         const a = stockAccess(w.permissions, x.id);
@@ -147,7 +141,6 @@ export function UserSettingPage() {
                     <td>
                       <div className="acts">
                         <button className="btn sm" type="button" onClick={() => setEditingWorker(w)}>{t('edit')}</button>
-                        <button className="btn sm" type="button" onClick={() => resetPassword(w)}>{t('reset_pw')}</button>
                         <button className="btn sm" type="button" onClick={() => run(() => setWorkerStatus(w.id, active ? 'inactive' : 'active'))}>
                           {t(active ? 'deactivate' : 'activate')}
                         </button>

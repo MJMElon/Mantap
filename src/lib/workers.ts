@@ -12,7 +12,8 @@ const call = <T>(body: Record<string, unknown>) => {
 
 export const listWorkers = () => call<{ workers: Worker[]; estates: string[] }>({ action: 'list' });
 
-export const createWorker = (w: { userId: string; name: string; password: string; estates: string[]; access: Record<string, string> }) =>
+/** Workers sign in with their OPIS+ username + password, so no Mantap password is set. */
+export const createWorker = (w: { userId: string; name: string; estates: string[]; access: Record<string, string> }) =>
   call<{ ok: true }>({ action: 'create', ...w });
 
 export const updateWorker = (id: number, w: { name: string; estates: string[]; access: Record<string, string> }) =>

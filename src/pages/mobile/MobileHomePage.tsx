@@ -3,10 +3,11 @@ import { Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { LangToggle } from '../../components/LangToggle';
 import { ensureDevice, forgetDevice, getWorker, portalMeOrDenied, portCompany, previewWorkerFromAdmin, pickWorkerCompany, refreshWorker, resumeSession, setPortCompany, signOutAdmin, signOutWorker, updateWorker, type PortalMe } from '../../lib/auth';
 import { useI18n } from '../../lib/i18n';
-import { MODULES, machineryOn } from '../../lib/modules';
-import { syncWorkerMachinery } from '../../lib/cmms';
+import { MACHINERY_SECTIONS, MODULES, machineryOn } from '../../lib/modules';
+import { machineryRefusal, setMachineryPlace, syncPersonMachinery, syncWorkerMachinery } from '../../lib/cmms';
 import { DailyUpdate } from './DailyUpdate';
 import { OfflineBar } from './OfflineBar';
+import { SyncButton } from './SyncButton';
 
 /** MANTAP mobile home: the module buttons. The ☰ menu has two dropdowns to pick
  *  the company and the location; the profile circle shows the worker profile and sign out. */
@@ -53,7 +54,7 @@ export function MobileHomePage() {
       setWorker(w);
       ensureDevice();
       // Machinery switches (MANTAP User Setting): sign in to / out of CMMS 2 to match, then redraw
-      await syncWorkerMachinery(w.id);
+      setMachReady(syncWorkerMachinery(w.id));
       setMachTick((n) => n + 1);
     });
   }, [navigate]);
@@ -80,11 +81,41 @@ export function MobileHomePage() {
     setWorker(previewWorkerFromAdmin(me));
   }, [me]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // A person's own view: Machinery sign-in for the company shown (the tile waits for it)
+  const machCo = worker?.preview ? worker.company_id : undefined;
+  const [machReady, setMachReady] = useState<Promise<boolean> | null>(null);
+  useEffect(() => {
+    if (!worker?.preview || !me) return;
+    setMachReady(syncPersonMachinery(me.email, machCo));
+  }, [me, machCo]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Machinery opens on the company and location chosen here (not the one it used last)
+  async function openMachinery(e: React.MouseEvent<HTMLAnchorElement>, href: string) {
+    if (!worker) return;
+    e.preventDefault();
+    if (worker.preview) {
+      const ok = await (machReady ?? syncPersonMachinery(worker.email, machCo));
+      if (!ok) { alert(t('mach_not_ready')); return; }
+    } else {
+      // Worker login: signed in to Machinery when the page opened; refused → say why
+      let ok = await (machReady ?? syncWorkerMachinery(worker.id));
+      if (!ok && machineryRefusal === 'offline') ok = await syncWorkerMachinery(worker.id); // try once more
+      if (!ok) { alert(t(machineryRefusal === 'no_company' ? 'mach_no_company' : machineryRefusal === 'offline' ? 'mach_offline' : 'mach_not_ready')); return; }
+    }
+    await setMachineryPlace(company, location);
+    window.location.href = href;
+  }
+
   if (!worker) return <Navigate to="/m" replace />;
 
   const modules = MODULES.filter((m) => m.allowed(worker));
   // Daily update (round button): shown for the modules this person can open
   const has = (id: string) => modules.some((m) => m.id === id);
+  // Machinery Status (any breakdown?): the 'Daily Status Update' tick in User Access. An OPIS PRO /
+  // Intranet person with no Machinery ticks set at all keeps everything (as the Machinery tile).
+  const machSet = MACHINERY_SECTIONS.some((s) => s.id in (worker.permissions ?? {}));
+  const machineryStatusOn = worker.preview
+    ? has('machinery') && (!machSet || machineryOn(worker.permissions, 'mach_daily'))
+    : machineryOn(worker.permissions, 'mach_daily');
   // Plantation Operation structure: company first, then that company's locations.
   // The session only holds the chosen company's locations, so nothing is saved under
   // a location of another company.
@@ -117,6 +148,7 @@ export function MobileHomePage() {
         <button className="bar-btn" type="button" aria-label={t('menu')} onClick={() => setDrawer(true)}>☰</button>
         <div className="brand-title">MANTAP</div>
         <div className="bar-right">
+          <SyncButton />
           <div className="profile-wrap">
             <button className="profile" type="button" title={worker.name} aria-label={worker.name} onClick={(e) => { e.stopPropagation(); setMenu((v) => !v); }}>{initial}</button>
             {menu && (
@@ -138,7 +170,7 @@ export function MobileHomePage() {
           {modules.length > 0 && !worker.estates.length && <div className="empty">{t('no_location')}</div>}
           {why && <div className="empty">{t('stock_bounced')} ({why})</div>}
           {modules.map((m) => (
-            <a key={m.id} className="mod" href={m.href}>
+            <a key={m.id} className="mod" href={m.href} onClick={m.id === 'machinery' ? (e) => openMachinery(e, m.href) : undefined}>
               <span className="mod-icon" style={{ background: `${m.color}1f` }}>{m.icon}</span>
               <span className="mod-name">{m.name[lang]}</span>
             </a>
@@ -147,7 +179,7 @@ export function MobileHomePage() {
       </main>
 
       {/* Daily update: the round button and its window (rainfall, Machinery Status) */}
-      <DailyUpdate worker={worker} company={company} location={location} hasRain={has('rainfall') && worker.estates.length > 0} hasMachinery={worker.preview ? has('machinery') : machineryOn(worker.permissions, 'mach_daily')} />
+      <DailyUpdate worker={worker} company={company} location={location} hasRain={has('rainfall') && worker.estates.length > 0} hasMachinery={machineryStatusOn} />
 
       {/* ☰ drawer: company, then location */}
       <div className={`drawer-bg${drawer ? ' open' : ''}`} onClick={() => setDrawer(false)} />

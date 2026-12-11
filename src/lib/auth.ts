@@ -138,7 +138,8 @@ interface SignInResult {
 
 /** Signs in a worker or the Super Admin. Throws Error(textKey). */
 export async function signIn(rawId: string, password: string): Promise<'worker' | 'admin'> {
-  const id = rawId.trim().toLowerCase();
+  const typed = rawId.trim(); // the OPIS+ username, sent as typed
+  const id = typed.toLowerCase();
   if (!id) throw new Error('err_empty_id');
   if (!password) throw new Error('err_empty_pw');
 
@@ -148,8 +149,8 @@ export async function signIn(rawId: string, password: string): Promise<'worker' 
     return 'admin';
   }
 
-  // Password is checked on the server; the browser never sees password hashes.
-  const r = await callFunction<SignInResult>(supabase, 'mantap-worker-auth', { action: 'sign_in', userId: id, password });
+  // Workers: the OPIS+ username + password, checked by OPISPRO on the server (mantap-worker-auth)
+  const r = await callFunction<SignInResult>(supabase, 'mantap-worker-auth', { action: 'sign_in', userId: typed, password });
   await supabase.auth.setSession(r.session);
   setWorker(r.worker, null);
   setDevice(r.device);

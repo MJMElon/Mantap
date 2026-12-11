@@ -55,13 +55,16 @@ async function companyEstates(companyId: string): Promise<string[]> {
 }
 /** Estates a picker may offer: the company's, or (no company) every estate. */
 const scopeEstates = (companyId: string | null) => (companyId ? companyEstates(companyId) : knownEstates());
-const inScope = (estates: string[] | null | undefined, scope: Set<string> | null) => !scope || (estates ?? []).some((e) => scope.has(e));
+// A worker with no location yet (added at their first OPIS+ sign-in) is waiting for setup:
+// every company's admin sees it, and giving it a location puts it in that company.
+const inCompany = (estates: string[] | null | undefined, scope: Set<string> | null) => !scope || (estates ?? []).some((e) => scope.has(e));
+const inScope = (estates: string[] | null | undefined, scope: Set<string> | null) => !scope || !(estates ?? []).length || (estates ?? []).some((e) => scope.has(e));
 /** Saving from one company keeps the person's estates of OTHER companies as they were. */
 const mergeEstates = (before: string[] | null | undefined, chosen: string[], scope: Set<string> | null) =>
   scope ? [...new Set([...(before ?? []).filter((e) => !scope.has(e)), ...chosen])] : chosen;
 
 async function estatesArg(v: unknown, companyId: string | null = null): Promise<string[]> {
-  if (!Array.isArray(v) || v.length === 0) throw new ApiError('err_invalid');
+  if (!Array.isArray(v) || v.length === 0) throw new ApiError('err_pick_location');
   const known = new Set(await scopeEstates(companyId));
   const list = [...new Set(v.map(String))];
   if (!list.every((e) => known.has(e))) throw new ApiError('err_invalid');
@@ -114,20 +117,24 @@ async function myCompanies(email: string, all = false): Promise<{ companies: { i
   const db = serviceClient();
   // The companies the Intranet gave this person for the Plantation Operation or Mantap icon
   // (saved at each Intranet sign-in; other Intranet modules do not count), plus the companies
-  // set for them in PORT → User Access. The Super Admin: every company the Intranet gives the
-  // Mantap icon (every company only when the Intranet cannot be asked).
+  // set for them in PORT → User Access only when the Intranet gave none. The Super Admin with no
+  // Intranet companies: every company the Intranet gives the Mantap icon (every company only
+  // when the Intranet cannot be asked).
   const who = email.toLowerCase();
   const [{ data: uc }, { data: ua }, md] = await Promise.all([
     db.from('port_user_companies').select('company_id').eq('email', who).in('module', ['stock', 'mantap']),
     db.from('port_user_company_access').select('company_id, status').eq('email', who),
     intranetLocations(),
   ]);
-  const ids = [...new Set([
-    ...((uc ?? []) as { company_id: string }[]).map((r) => r.company_id),
+  // Someone the Intranet gave Plantation Operation / Mantap companies to: ONLY those companies
+  // (a PORT User Access row in another company, or a Super Admin role, does not add more).
+  // Not an Intranet person (e.g. an OPIS PRO account): the companies set in PORT → User Access.
+  const fromIntranet = ((uc ?? []) as { company_id: string }[]).map((r) => r.company_id);
+  const ids = [...new Set(fromIntranet.length ? fromIntranet : [
     ...((ua ?? []) as { company_id: string; status: string }[]).filter((r) => r.status !== 'inactive').map((r) => r.company_id),
     ...(all ? md.moduleCompanyIds : []),
   ])];
-  const every = all && !md.moduleCompanyIds.length;
+  const every = all && !fromIntranet.length && !md.moduleCompanyIds.length;
   if (!ids.length && !every) return { companies: [], locations: {} };
   let cq = db.from('port_companies').select('id, code, name, is_active');
   if (!every) cq = cq.in('id', ids);
@@ -155,11 +162,14 @@ async function authorize(req: Request, companyId: string | null = null) {
     return { email, name: (sa as { name?: string } | null)?.name?.trim() || 'HQ Admin', isSuper: true };
   }
   const p = await getPortalUser(email);
-  if (p?.web_access) return { email, name: p.name || email, isSuper: false };
-  // A Plantation Operation (PORT) Admin or Super Admin opens Worker Manage from PORT
   const { data } = await serviceClient().from(USERS_TABLE).select('name, permissions, status').eq('email', email).maybeSingle();
   const row = data as (UserRow & { permissions?: Record<string, unknown> }) | null;
   const role = row ? roleOf(row) : '';
+  // A Plantation Operation Super Admin (MJM Intranet super admins too) is one here as well,
+  // even with MANTAP Web access of their own
+  if (row && row.status !== 'inactive' && role === 'superadmin') return { email, name: row.name || p?.name || email, isSuper: true };
+  if (p?.web_access) return { email, name: p.name || email, isSuper: false };
+  // A Plantation Operation (PORT) Admin opens Worker Manage from PORT
   if (row && row.status !== 'inactive' && (role === 'admin' || role === 'superadmin')) {
     return { email, name: row.name || email, isSuper: role === 'superadmin' };
   }
@@ -197,16 +207,14 @@ async function authorize(req: Request, companyId: string | null = null) {
  * Intranet user with mobile access ↔ a linked port_users worker row (same email, no password).
  * An email that already has a Plantation Operation (PORT) account (HQ / admin) gets no worker
  * row: that account is left as it is, and on the phone the person opens the Mantap mobile view
- * with their Plantation Operation companies (needs Web). Returns true for such an email.
+ * with their Plantation Operation companies (with Web off: the mobile view only). Returns true for such an email.
  */
-async function syncMobileWorker(email: string, name: string, mobile: boolean, web: boolean, estates: string[] | null, access: Record<string, string>): Promise<boolean> {
+async function syncMobileWorker(email: string, name: string, mobile: boolean, _web: boolean, estates: string[] | null, access: Record<string, string>): Promise<boolean> {
   const db = serviceClient();
   const { data } = await db.from(USERS_TABLE).select(PUBLIC_COLUMNS).eq('email', email).maybeSingle();
   const row = data as UserRow | null;
-  if (row && roleOf(row) !== WORKER_ROLE) {
-    if (mobile && !web) throw new ApiError('err_port_account_web', 409);
-    return true;
-  }
+  // Web off + Mobile on is fine: the person then only gets the Mantap mobile view (whoami: mobileOnly)
+  if (row && roleOf(row) !== WORKER_ROLE) return true;
   if (!mobile) {
     if (row) await write(db.from(USERS_TABLE).update({ status: 'inactive' }).eq('id', row.id));
     return false;
@@ -243,8 +251,22 @@ async function peopleWithPortAccess(companyIds: string[] | null): Promise<{ emai
 }
 
 /** Saves a person's Mantap mobile modules on their User Setting row (needs the 20261210 SQL; skipped before it). */
-async function saveMobileModules(email: string, perms: Record<string, string> | null) {
-  const { error } = await serviceClient().from('mantap_portal_users').update({ mobile_permissions: perms }).eq('email', email);
+// mobile_permissions.__loc = { [company id]: [location names] }: the locations this person
+// works on in the phone view, per company (a company not in it: all its locations).
+type LocMap = Record<string, string[]>;
+const locMapOf = (mp: unknown): LocMap => {
+  const l = mp && typeof mp === 'object' ? (mp as { __loc?: unknown }).__loc : null;
+  return l && typeof l === 'object' && !Array.isArray(l) ? l as LocMap : {};
+};
+async function saveMobileModules(email: string, perms: Record<string, string> | null, loc?: { companyId: string; list: string[] | null }) {
+  let value: Record<string, unknown> | null = perms;
+  if (perms) {
+    const { data: was } = await serviceClient().from('mantap_portal_users').select('mobile_permissions').eq('email', email).maybeSingle();
+    const map: LocMap = { ...locMapOf((was as { mobile_permissions?: unknown } | null)?.mobile_permissions) };
+    if (loc) { if (loc.list) map[loc.companyId] = loc.list; else delete map[loc.companyId]; }
+    value = Object.keys(map).length ? { ...perms, __loc: map } : perms;
+  }
+  const { error } = await serviceClient().from('mantap_portal_users').update({ mobile_permissions: value }).eq('email', email);
   if (error) console.warn('[mantap-worker-admin] mobile modules not saved (run the 20261210 SQL):', (error as { message?: string }).message);
 }
 
@@ -284,8 +306,21 @@ Deno.serve(handler(async (req, body) => {
       const { data: pu } = await db.from('mantap_portal_users').select('*').eq('email', me.email).maybeSingle();
       const mp = (pu as { mobile_access?: boolean; mobile_permissions?: Record<string, unknown> | null } | null);
       // What this person may open in the Mantap mobile view (null = not set: everything, as before)
-      const mobile_permissions = mp?.mobile_access && mp.mobile_permissions && typeof mp.mobile_permissions === 'object' ? mp.mobile_permissions : null;
-      return { ...me, mobile_permissions, ...(await myCompanies(me.email, me.isSuper)) };
+      const raw = mp?.mobile_access && mp.mobile_permissions && typeof mp.mobile_permissions === 'object' ? mp.mobile_permissions : null;
+      const locMap = locMapOf(raw);
+      const mobile_permissions = raw ? Object.fromEntries(Object.entries(raw).filter(([k]) => k !== '__loc')) : null;
+      const own = await myCompanies(me.email, me.isSuper);
+      // Locations chosen for this person in User Access (per company); none of them left: all
+      for (const [co, list] of Object.entries(locMap)) {
+        const all = own.locations[co];
+        if (!all || !Array.isArray(list)) continue;
+        const kept = all.filter((l) => list.includes(l));
+        if (kept.length) own.locations[co] = kept;
+      }
+      // Web unticked and Mobile ticked in User Access: only the mobile view, also for someone with a
+      // Plantation Operation account (their PORT rights still work in Plantation Operation itself)
+      const webOff = !!mp?.mobile_access && (pu as { web_access?: boolean } | null)?.web_access === false;
+      return { ...me, ...(webOff ? { mobileOnly: true } : {}), mobile_permissions, ...own };
     }
 
     case 'portal_list': {
@@ -303,6 +338,17 @@ Deno.serve(handler(async (req, body) => {
         const { data: uc } = await db.from('port_user_companies').select('email').eq('company_id', companyId);
         given = new Set(((uc ?? []) as { email: string }[]).map((r) => r.email.toLowerCase()));
       }
+      // New OPIS PRO sign-ins on Mantap waiting for access (no access, no company anywhere yet):
+      // only a super admin sees them (in any company), and gives them Mobile in their own company;
+      // from then on they belong to that company (its locations) and only its admins see them
+      const { data: anyCo } = await db.from('port_user_companies').select('email');
+      const inAnyCompany = new Set(((anyCo ?? []) as { email: string }[]).map((r) => r.email.toLowerCase()));
+      const waiting = (p: Record<string, unknown>) => {
+        const em = String(p.email).toLowerCase();
+        const w = byEmail.get(p.email as string);
+        return !p.web_access && !p.mobile_access && !!p.opispro_user_id && !inAnyCompany.has(em) && !(w?.estates ?? []).length;
+      };
+      const show = (p: Record<string, unknown>) => p.waiting ? me.isSuper : !given || given.has(String(p.email).toLowerCase()) || inCompany(byEmail.get(p.email as string)?.estates, scope);
       return {
         users: [
           ...(data ?? []).map((p: Record<string, unknown>) => {
@@ -310,11 +356,11 @@ Deno.serve(handler(async (req, body) => {
             const worker = w && roleOf(w) === WORKER_ROLE ? w : null; // a Plantation Operation account's own permissions are not Mantap's
             const port = !!w && !worker;
             return {
-              ...p, added: true, port_account: port,
+              ...p, added: true, port_account: port, waiting: waiting(p),
               estates: (worker?.estates ?? []).filter((e) => !scope || scope.has(e)),
               permissions: (port ? p.mobile_permissions : worker?.permissions) ?? p.mobile_permissions ?? {},
             };
-          }).filter((p: Record<string, unknown>) => !given || given.has(String(p.email).toLowerCase()) || inScope(byEmail.get(p.email as string)?.estates, scope)),
+          }).filter(show),
           // Everyone else with Plantation Operation access in this company (or in the caller's companies): Edit adds them
           ...people.filter((x) => !added.has(x.email)).map((x) => ({
             // MJM Intranet already gave them Plantation Operation / Mantap: Web is on unless turned off here
@@ -332,10 +378,22 @@ Deno.serve(handler(async (req, body) => {
       const web = body.web === true, mobile = body.mobile === true;
       if (!me.isSuper && email === me.email && !web) throw new ApiError('err_forbidden', 403); // don't lock yourself out
       const access = accessArg(body.access);
+      // Neither Web nor Mobile for someone not in User Setting yet: nothing to save (no empty record,
+      // which would show them with Web off although Plantation Operation gives them Web by default)
+      if (!web && !mobile) {
+        const { data: row } = await db.from('mantap_portal_users').select('email').eq('email', email).maybeSingle();
+        if (!row) return { ok: true, portAccount: false };
+      }
+      // Web access comes from MJM Intranet: turning Web on needs Plantation Operation / Mantap given there
+      if (web && !(await getPortalUser(email))?.web_access) {
+        const { data: g } = await db.from('port_user_companies').select('email').eq('email', email).in('module', ['stock', 'mantap']).limit(1);
+        if (!g?.length) throw new ApiError('err_web_needs_intranet', 409);
+      }
       const { data: before } = await db.from(USERS_TABLE).select('estates, permissions').eq('email', email).maybeSingle();
       const isPortAccount = !!before && roleOf(before as UserRow) !== WORKER_ROLE;
       let estates: string[] | null = null;
       if (mobile && !isPortAccount) {
+        // Someone not in Plantation Operation belongs to the company of the locations ticked here
         estates = mergeEstates((before as { estates?: string[] } | null)?.estates, await estatesArg(body.estates, companyId), scope);
       }
       const portAccount = await syncMobileWorker(email, name || email, mobile, web, estates, access);
@@ -343,7 +401,14 @@ Deno.serve(handler(async (req, body) => {
         email, name, web_access: web, mobile_access: mobile, updated_at: new Date().toISOString(),
       }));
       // The phone modules (Stock, Rainfall, Machinery): used by a Plantation Operation account's mobile view
-      await saveMobileModules(email, mobile ? access : null);
+      // Locations on the phone in this company (a Plantation Operation account): all ticked = no limit
+      let loc: { companyId: string; list: string[] | null } | undefined;
+      if (mobile && isPortAccount && companyId && Array.isArray(body.mobile_locations) && intranetLocs.length) {
+        const list = [...new Set((body.mobile_locations as unknown[]).map((x) => String(x ?? '').trim()))].filter((x) => intranetLocs.includes(x));
+        if (!list.length) throw new ApiError('err_invalid');
+        loc = { companyId, list: list.length >= intranetLocs.length ? null : list };
+      }
+      await saveMobileModules(email, mobile ? access : null, loc);
       return { ok: true, portAccount: portAccount && mobile };
     }
 
@@ -386,17 +451,19 @@ Deno.serve(handler(async (req, body) => {
       const { data: existing } = await db.from(USERS_TABLE).select('id').eq('email', email).maybeSingle();
       if (existing) throw new ApiError('err_exists', 409);
       const newId = Date.now();
-      const pin = password(body.password);
+      // Workers sign in with their OPIS+ username + password (checked by OPISPRO), so a
+      // Mantap password is optional now (PORT's Worker list may still send one).
+      const pin = body.password ? password(body.password) : '';
       await write(db.from(USERS_TABLE).insert({
         id: newId,
         name: str(body.name),
         email,
-        password_hash: await sha256Hex(pin),
+        password_hash: pin ? await sha256Hex(pin) : '',
         estates: await estatesArg(body.estates, companyId),
         permissions: { __role: WORKER_ROLE, ...accessArg(body.access) },
         status: 'active',
       }));
-      await keepPin(newId, pin);
+      if (pin) await keepPin(newId, pin);
       return { ok: true };
     }
 
@@ -421,7 +488,14 @@ Deno.serve(handler(async (req, body) => {
         if (!given?.length) throw new ApiError('err_web_needs_intranet', 409);
         permissions.__web = true;
       } else delete permissions.__web;
-      return write(db.from(USERS_TABLE).update({ permissions }).eq('id', w.id));
+      // Locations in this company (ticked in User Access); other companies' stay as they were
+      const update: Record<string, unknown> = { permissions };
+      if (Array.isArray(body.estates) && scope) {
+        const picked = [...new Set((body.estates as unknown[]).map((x) => String(x ?? '').trim()))].filter((x) => scope.has(x));
+        if (!picked.length) throw new ApiError('err_invalid');
+        update.estates = mergeEstates(w.estates, picked, scope);
+      }
+      return write(db.from(USERS_TABLE).update(update).eq('id', w.id));
     }
 
     case 'set_details': {

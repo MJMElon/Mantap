@@ -21,7 +21,7 @@ import { isNoSignal, queueCase } from '../../lib/offline.js'
 //   inhouse  In house service & repair – work our own people already did: the
 //            same head (date, machine, hour meter), then Service (the service
 //            window is shown, early or late is still recorded) or Repair (the
-//            Maintenance Section ticks); up to 5 photos, at least 1.
+//            Maintenance Section ticks); up to 10 photos, at least 1.
 // The older links still open: repair (Need a mechanic) and service (Request a
 // service) open the request form on Repair / Service; fixed opens In house.
 // Each becomes a case in Maintenance Work Manage; the office does the rest.

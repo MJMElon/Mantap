@@ -417,6 +417,8 @@ function RequestForm({ company, user, machines, allMachines, locations, loc, pic
   const check = machine && mode === 'service' ? serviceCheck(machine, smu) : null
   const early = !inHouse && check?.state === 'early' // a request too early cannot be sent; an in house record can
   const maxFiles = inHouse ? MAX_IN_HOUSE_PHOTOS : MAX_FILES
+  // Repair + Others: what happened must be written or said (voice message) before it can be sent
+  const othersMissing = mode === 'repair' && sections.includes('Others') && !detail.trim() && !voice
   const photoRun = useRef(0)
 
   // The hour meter photo is read at once; the number can still be changed.
@@ -485,9 +487,10 @@ function RequestForm({ company, user, machines, allMachines, locations, loc, pic
     </div>
     {sections.includes('Others') && (
       <>
-        <p className="mb-1 mt-3 text-sm text-slate-500">{t('Tell us more — write it, or record a voice message')}</p>
+        <p className="mb-1 mt-3 text-sm font-semibold text-slate-700">{t('Tell us more — write it, or record a voice message')} <span className="text-red-600">*</span></p>
         <textarea value={detail} onChange={(e) => setDetail(e.target.value)} maxLength={300} rows={2} className={`${big.replace('h-14 ', '')} py-3`} placeholder={t('e.g. Hydraulic leak at boom cylinder')} />
         <VoiceNote value={voice} onChange={setVoice} />
+        {othersMissing && <p className="mt-1.5 text-sm font-medium text-red-700">{t('Others: write the problem or record a voice message.')}</p>}
       </>
     )}
     </>
@@ -638,11 +641,12 @@ function RequestForm({ company, user, machines, allMachines, locations, loc, pic
       )}
 
       {mode && (
-        <SendButton busy={busy || reading} disabled={early} sending={reading ? t('Reading the meter from the photo…') : t('Sending…')}>
+        <SendButton busy={busy || reading} disabled={early || othersMissing} sending={reading ? t('Reading the meter from the photo…') : t('Sending…')}>
           {inHouse ? t('Submit') : t('Send Request')}
         </SendButton>
       )}
       {early && <p className="text-center text-sm text-slate-500">{t('Meter reading wrong? Retake the photo and fix the number.')}</p>}
+      {othersMissing && <p className="text-center text-sm font-medium text-red-700">{t('Others: write the problem or record a voice message.')}</p>}
     </FormShell>
   )
 }

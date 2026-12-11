@@ -647,8 +647,8 @@ function RequestForm({ company, user, machines, allMachines, locations, loc, pic
   )
 }
 
-const MAX_FILES = 10
-const MAX_IN_HOUSE_PHOTOS = 5
+const MAX_FILES = 5 // repair request: photos or videos
+const MAX_IN_HOUSE_PHOTOS = 10 // in house service / repair and the record done for a request
 // In house repair: the parts of the machine worked on (Maintenance Section)
 const MAINTENANCE_SECTIONS = [
   'Air conditioner',

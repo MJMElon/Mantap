@@ -1220,7 +1220,7 @@
 <script>
 // APP_BUILD is checked by the auto-refresh guard below.
 // Bump this string whenever code is deployed to force stale cached pages to reload.
-var APP_BUILD = '20261210-131';
+var APP_BUILD = '20261211-132';
 // Mantap: toFixed rounds the binary value, so 1.825 (stored as 1.82499…) became "1.82".
 // Round the decimal value instead (half away from zero): 1.825 → "1.83", 0.125 → "0.13".
 (function () {
@@ -11295,7 +11295,9 @@ function selectEditTxnType(type) {
 
 /* ── Photo source picker ───────────────────────────────────────── */
 var _photoMenuTarget = null;
+var _photoMenuPicking = false;
 function showPhotoSelectMenu(target) {
+    if (_photoMenuPicking) return; // the sheet's own press on the hidden photo input (it sits inside the photo box): don't reopen
     if (_mtpPhotoSets[target] && _mtpPhotoSets[target].length >= MTP_MAX_PHOTOS) { alert(_mtpPhotoText('photo_max', 'You can attach up to 5 photos.')); return; } // Mantap
     _photoMenuTarget = target;
     var menu = document.getElementById('photoSelectMenu');
@@ -11316,7 +11318,7 @@ function triggerPhotoOption(option) {
     if (prefix === 'mobileRf') inputId = option === 'camera' ? 'mobileRfCamera' : option === 'file' ? 'mobileRfAnyFile' : 'mobileRfFile';
     var inp = document.getElementById(inputId);
     _photoMenuTarget = null;
-    if (inp) inp.click();
+    if (inp) { _photoMenuPicking = true; try { inp.click(); } finally { _photoMenuPicking = false; } }
 }
 
 /* ── Item balance display ──────────────────────────────────────── */

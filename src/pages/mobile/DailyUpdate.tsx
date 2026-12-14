@@ -226,7 +226,7 @@ function MachineryStatus({ worker, company, location, onDone }: { worker: Worker
       </div>
       {answer === 'yes' && machines === undefined && <p className="muted small">…</p>}
       {answer === 'yes' && machines === null && (
-        <p className="muted small">{t('cmms_signin_needed')} <a href={`${base}machinery/#/app/breakdown`}>{t('open_machinery')}</a></p>
+        <p className="muted small">{t('cmms_signin_needed')} <a href={`${base}machinery/index.html#/app/breakdown`}>{t('open_machinery')}</a></p>
       )}
       {answer === 'yes' && machines && !machines.length && <p className="muted small">{t('no_machine_here')}</p>}
       {answer === 'yes' && machines && machines.length > 0 && !type && (

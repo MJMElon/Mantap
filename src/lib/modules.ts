@@ -49,7 +49,7 @@ export const MODULES: PortalModule[] = [
     color: '#16a34a',
     name: { en: 'Stock', ms: 'Stok' },
     desc: { en: 'Fertilizer, chemical, seedling and tools', ms: 'Baja, racun, anak sawit dan peralatan' },
-    href: `${import.meta.env.BASE_URL}stock/?module=stock`,
+    href: `${import.meta.env.BASE_URL}stock/index.html?module=stock`,
     allowed: (w) => STOCK_SECTIONS.some((s) => s.id !== 'mobile_rainfall' && stockAccess(w.permissions, s.id) !== 'none'),
   },
   {
@@ -58,7 +58,7 @@ export const MODULES: PortalModule[] = [
     color: '#0369a1',
     name: { en: 'Rainfall', ms: 'Hujan' },
     desc: { en: 'Daily rainfall record', ms: 'Rekod hujan harian' },
-    href: `${import.meta.env.BASE_URL}stock/?module=rainfall`,
+    href: `${import.meta.env.BASE_URL}stock/index.html?module=rainfall`,
     allowed: (w) => stockAccess(w.permissions, 'mobile_rainfall') !== 'none',
   },
   {
@@ -68,7 +68,7 @@ export const MODULES: PortalModule[] = [
     name: { en: 'Machinery', ms: 'Jentera' },
     desc: { en: 'Diesel record, repair and service requests', ms: 'Rekod diesel, baiki dan servis mesin' },
     // Worker CMMS phone screens (machinery/ in this repo); data and sign-in are CMMS 2's.
-    href: `${import.meta.env.BASE_URL}machinery/#/app`,
+    href: `${import.meta.env.BASE_URL}machinery/index.html#/app`,
     // Intranet people (they sign in to CMMS 2 through the Intranet); worker logins with Diesel Record or
     // Maintenance Request turned on in MANTAP User Setting (signed in to CMMS 2 by mantap-login).
     // An Intranet person's mobile view: everything unless their Machinery switches were set in User Setting.

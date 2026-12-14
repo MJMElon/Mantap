@@ -32,7 +32,7 @@ export function GatePage() {
     <div className="login-page">
       <main className="login-card">
         {error ? <p className="err">{error}</p> : <p className="muted">{t('signing_in_intranet')}</p>}
-        {error && <a className="btn" href="./#/m">{t('back')}</a>}
+        {error && <a className="btn" href="./index.html#/m">{t('back')}</a>}
       </main>
     </div>
   );

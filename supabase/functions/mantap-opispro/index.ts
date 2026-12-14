@@ -24,7 +24,7 @@ const ISSUER = (env('OPISPRO_ISSUER') || ISSUER_DEFAULT).replace(/\/+$/, '');
 const CLIENT_ID = env('OPISPRO_OAUTH_CLIENT_ID');
 const CLIENT_SECRET = env('OPISPRO_OAUTH_CLIENT_SECRET');
 const REDIRECT_URI = env('OPISPRO_OAUTH_REDIRECT_URI') || `${SUPABASE_URL}/functions/v1/mantap-opispro/callback`;
-const APP_URL = env('MANTAP_APP_URL') || 'https://mantap.opispro.com/';
+const APP_URL = env('MANTAP_APP_URL') || 'https://mjmelon.github.io/Mantap/index.html';
 const COOKIE_SECRET = env('MANTAP_OPISPRO_COOKIE_KEY') || env('SUPABASE_SERVICE_ROLE_KEY');
 
 const keys = createRemoteJWKSet(new URL(ISSUER + '/oauth/jwks'), {

@@ -44,4 +44,4 @@ export const DIESEL = {
 // Where MJM Intranet lives; the portal is one of its icons.
 export const INTRANET_URL = 'https://mjmelon.github.io/MJM-Intranet/'
 /** The Mantap home page (Back from the start screen, and after logging out). */
-export const MANTAP_HOME = new URL('../#/m/home', window.location.href.split('#')[0]).href
+export const MANTAP_HOME = new URL('../index.html#/m/home', window.location.href.split('#')[0]).href

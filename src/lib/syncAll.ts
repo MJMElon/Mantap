@@ -36,7 +36,7 @@ function drainStock(): Promise<void> {
     frame.setAttribute('aria-hidden', 'true');
     frame.tabIndex = -1;
     frame.style.cssText = 'position:fixed;width:1px;height:1px;left:-10px;top:-10px;border:0;opacity:0;pointer-events:none';
-    frame.src = `${import.meta.env.BASE_URL}stock/?module=stock`;
+    frame.src = `${import.meta.env.BASE_URL}stock/index.html?module=stock`;
     const started = Date.now();
     const done = () => { clearInterval(timer); frame.remove(); resolve(); };
     const timer = setInterval(() => { if (!stockWaiting() || Date.now() - started > 60_000) done(); }, 1000);

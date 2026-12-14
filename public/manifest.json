@@ -2,7 +2,7 @@
   "name": "MANTAP",
   "short_name": "MANTAP",
   "description": "Worker portal for estate work modules",
-  "start_url": "./",
+  "start_url": "./index.html",
   "display": "standalone",
   "background_color": "#ffffff",
   "theme_color": "#166534",

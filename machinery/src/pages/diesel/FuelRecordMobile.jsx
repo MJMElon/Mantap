@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useOutletContext } from 'react-router-dom'
 import { Spinner } from '../../components/ui.jsx'
-import { IconCamera, IconCheck } from '../../components/icons.jsx'
-import { listFuelRecords, listVehicles, removeRecordPhoto, saveFuelRecord, uploadRecordPhoto, vehicleLabel } from '../../lib/diesel.js'
+import { IconBack, IconCamera, IconCheck, IconClock } from '../../components/icons.jsx'
+import { listFuelRecords, listVehicles, openRecordPhoto, recordPhotos, removeRecordPhoto, saveFuelRecord, signRecordPhotos, uploadRecordPhoto, vehicleLabel } from '../../lib/diesel.js'
 import { METER_READER_VERSION, readMeterPhoto } from '../../lib/ocr.js'
 import { machineStatus } from '../../lib/cmms.js'
 import { listLocations } from '../../lib/companies.js'
@@ -61,6 +61,7 @@ export default function FuelRecordMobile() {
   const [busy, setBusy] = useState(false)
   const [saved, setSaved] = useState(null)
   const [locations, setLocations] = useState([])
+  const [history, setHistory] = useState(false)
   const [loc, setLoc] = useState(() => {
     try {
       return localStorage.getItem(SITE_LOCATION_KEY) || ''
@@ -257,6 +258,19 @@ export default function FuelRecordMobile() {
       </div>
     )
 
+  if (history)
+    return (
+      <History
+        records={records}
+        machineById={machineById}
+        userId={user?.id}
+        loc={loc}
+        locations={locations}
+        onBack={() => setHistory(false)}
+        onRefresh={load}
+      />
+    )
+
   if (saved)
     return (
       <div className="mx-auto max-w-md space-y-5 text-center">
@@ -276,6 +290,10 @@ export default function FuelRecordMobile() {
         </button>
         <button onClick={() => navigate('/app')} className="h-14 w-full rounded-2xl border border-slate-300 bg-white text-lg font-semibold text-slate-700">
           {t('Back to Worker CMMS')}
+        </button>
+        <button onClick={() => setHistory(true)} className="flex h-14 w-full items-center justify-center gap-2 rounded-2xl border border-slate-300 bg-white text-lg font-semibold text-slate-700">
+          <IconClock width={22} height={22} />
+          {t('History')}
         </button>
         <Today mine={mine} machineById={machineById} />
       </div>
@@ -317,6 +335,7 @@ export default function FuelRecordMobile() {
       checking={checking}
       onPhoto={takePhoto}
       onKeepUnchecked={keepUnchecked}
+      onHistory={() => setHistory(true)}
       onCancel={() => (Object.keys(shots).length ? restart() : navigate('/app'))}
     />
   )
@@ -324,7 +343,7 @@ export default function FuelRecordMobile() {
 
 // ---- camera -----------------------------------------------------------------
 
-function Camera({ shots, onDrop, fails, message, checking, onPhoto, onKeepUnchecked, onCancel }) {
+function Camera({ shots, onDrop, fails, message, checking, onPhoto, onKeepUnchecked, onHistory, onCancel }) {
   const t = useT()
   const video = useRef(null)
   const fileInput = useRef(null)
@@ -439,7 +458,10 @@ function Camera({ shots, onDrop, fails, message, checking, onPhoto, onKeepUnchec
         >
           <IconCamera width={34} height={34} />
         </button>
-        <span />
+        <button type="button" onClick={onHistory} className="flex h-12 items-center justify-center gap-1.5 rounded-2xl border border-slate-300 bg-white text-base font-semibold text-slate-700">
+          <IconClock width={20} height={20} />
+          {t('History')}
+        </button>
       </div>
 
       {/* The two photos, ticked as they are taken (any order); tap one to take it again */}
@@ -595,5 +617,164 @@ function Today({ mine, machineById }) {
         ))}
       </ul>
     </div>
+  )
+}
+
+// ---- history: the records sent, newest first -----------------------------
+
+const PAGE = 40
+
+// Records already sent from this company: by default the person's own, or all
+// of them (of the machines at the location chosen). Grouped by day with the
+// day's litres; tap a record for its two photos.
+function History({ records, machineById, userId, loc, locations, onBack, onRefresh }) {
+  const t = useT()
+  const [who, setWho] = useState('me') // 'me' | 'all'
+  const [shown, setShown] = useState(PAGE)
+  const [open, setOpen] = useState(null) // id of the record opened
+  const [refreshing, setRefreshing] = useState(false)
+  const place = locations.find((l) => l.id === loc)
+
+  const list = useMemo(
+    () =>
+      records.filter((r) => {
+        if (who === 'me' && r.created_by !== userId) return false
+        if (loc && machineById.get(r.machine_id)?.location_id !== loc) return false
+        return true
+      }),
+    [records, who, userId, loc, machineById]
+  )
+  const days = useMemo(() => {
+    const out = []
+    for (const r of list.slice(0, shown)) {
+      const last = out[out.length - 1]
+      if (last && last.date === r.record_date) last.rows.push(r)
+      else out.push({ date: r.record_date, rows: [r] })
+    }
+    // A day's total counts every record of that day, not only those shown.
+    for (const d of out) d.total = sum(list.filter((r) => r.record_date === d.date), 'litres')
+    return out
+  }, [list, shown])
+
+  async function refresh() {
+    setRefreshing(true)
+    try {
+      await onRefresh()
+    } finally {
+      setRefreshing(false)
+    }
+  }
+
+  const tab = (v, label) => (
+    <button
+      type="button"
+      onClick={() => {
+        setWho(v)
+        setShown(PAGE)
+        setOpen(null)
+      }}
+      className={`h-11 flex-1 rounded-xl text-base font-semibold ${who === v ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'}`}
+    >
+      {label}
+    </button>
+  )
+
+  return (
+    <div className="mx-auto max-w-md space-y-3 pb-10">
+      <div className="flex items-center gap-2">
+        <button type="button" onClick={onBack} aria-label={t('Back')} className="flex h-11 w-11 items-center justify-center rounded-xl border border-slate-300 bg-white text-slate-700">
+          <IconBack width={22} height={22} />
+        </button>
+        <div className="min-w-0 flex-1">
+          <p className="text-xl font-bold text-slate-900">{t('Diesel history')}</p>
+          <p className="truncate text-sm text-slate-500">{place ? place.name : t('All locations')}</p>
+        </div>
+        <button type="button" onClick={refresh} disabled={refreshing} className="h-11 rounded-xl border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-700 disabled:opacity-50">
+          {refreshing ? <Spinner className="h-5 w-5" /> : t('Refresh')}
+        </button>
+      </div>
+
+      <div className="flex gap-1 rounded-2xl bg-slate-100 p-1">
+        {tab('me', t('By me'))}
+        {tab('all', t('Everyone'))}
+      </div>
+
+      <p className="text-sm text-slate-500">
+        {t('{n} records', { n: list.length })} · {num(sum(list, 'litres'), 2)} L
+      </p>
+
+      {list.length === 0 && <p className="rounded-2xl bg-white p-6 text-center text-base text-slate-500 ring-1 ring-slate-200">{t('No records yet.')}</p>}
+
+      {days.map((d) => (
+        <div key={d.date} className="overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-slate-200">
+          <div className="flex items-center justify-between bg-slate-50 px-4 py-2 text-sm font-semibold text-slate-600">
+            <span>{day(d.date)}</span>
+            <span className="tabular-nums">{num(d.total, 2)} L</span>
+          </div>
+          <ul className="divide-y divide-slate-100">
+            {d.rows.map((r) => (
+              <HistoryRow key={r.id} r={r} machine={machineById.get(r.machine_id)} showWho={who === 'all'} open={open === r.id} onToggle={() => setOpen(open === r.id ? null : r.id)} />
+            ))}
+          </ul>
+        </div>
+      ))}
+
+      {list.length > shown && (
+        <button type="button" onClick={() => setShown((n) => n + PAGE)} className="h-12 w-full rounded-2xl border border-slate-300 bg-white text-base font-semibold text-slate-700">
+          {t('Show more')}
+        </button>
+      )}
+    </div>
+  )
+}
+
+function HistoryRow({ r, machine, showWho, open, onToggle }) {
+  const t = useT()
+  const [urls, setUrls] = useState(null) // path → link, once opened
+  const [err, setErr] = useState('')
+  const photos = recordPhotos(r)
+  const time = r.created_at ? new Date(r.created_at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : ''
+
+  useEffect(() => {
+    if (!open || urls || !photos.length) return
+    let active = true
+    signRecordPhotos(photos.map((p) => p.path))
+      .then((m) => active && setUrls(m))
+      .catch((e) => active && setErr(e.message || t('Could not open the photos.')))
+    return () => {
+      active = false
+    }
+  }, [open]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  return (
+    <li>
+      <button type="button" onClick={onToggle} className="flex w-full items-center gap-3 px-4 py-3 text-left active:bg-slate-50">
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-base font-semibold text-slate-900">{vehicleLabel(machine)}</span>
+          <span className="block truncate text-sm text-slate-500">
+            {time}
+            {showWho && r.issued_by ? ` · ${r.issued_by}` : ''}
+          </span>
+          {r.remark && <span className="block truncate text-xs font-medium text-amber-700">{r.remark}</span>}
+        </span>
+        <span className="shrink-0 text-lg font-bold tabular-nums text-slate-900">{num(r.litres, 2)} L</span>
+      </button>
+      {open && (
+        <div className="px-4 pb-3">
+          {photos.length === 0 && <p className="text-sm text-slate-500">{t('No photo')}</p>}
+          {err && <p className="text-sm text-red-700">{err}</p>}
+          {photos.length > 0 && (
+            <div className="grid grid-cols-2 gap-2">
+              {photos.map((p) => (
+                <button key={p.path} type="button" onClick={() => openRecordPhoto(p.path).catch(() => {})} className="relative h-28 overflow-hidden rounded-xl bg-slate-800">
+                  {urls?.[p.path] ? <img src={urls[p.path]} alt="" className="h-full w-full object-cover" /> : !err && !urls && <Spinner className="absolute inset-0 m-auto h-6 w-6 text-white" />}
+                  <span className="absolute inset-x-0 bottom-0 bg-black/60 px-1 py-0.5 text-xs text-white">{t(p.label)}</span>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+    </li>
   )
 }

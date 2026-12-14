@@ -322,6 +322,19 @@ const MS = {
   'More than the tank ({tank} L). Check the number.': 'Lebih daripada tangki ({tank} L). Semak nombor.',
   Date: 'Tarikh',
   'Sent by you today': 'Dihantar oleh anda hari ini',
+  'History': 'Sejarah',
+  'Diesel history': 'Sejarah diesel',
+  'By me': 'Oleh saya',
+  'Everyone': 'Semua orang',
+  '{n} records': '{n} rekod',
+  'No records yet.': 'Belum ada rekod.',
+  'Show more': 'Tunjuk lagi',
+  'Refresh': 'Muat semula',
+  'No photo': 'Tiada gambar',
+  'Could not open the photos.': 'Tidak dapat buka gambar.',
+  'Before (meter at 0000)': 'Sebelum (meter pada 0000)',
+  'After (litres)': 'Selepas (liter)',
+  'Machine (plate / label)': 'Mesin (plat / label)',
   'Meter reader': 'Pembaca meter'
 }
 

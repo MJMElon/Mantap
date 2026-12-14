@@ -263,7 +263,6 @@ export default function FuelRecordMobile() {
       <History
         records={records}
         machineById={machineById}
-        userId={user?.id}
         loc={loc}
         locations={locations}
         onBack={() => setHistory(false)}
@@ -392,6 +391,12 @@ function Camera({ shots, onDrop, fails, message, checking, onPhoto, onKeepUnchec
   const missing = SLOTS.filter((s) => !shots[s])
   return (
     <div className="mx-auto max-w-md space-y-3">
+      <div className="flex justify-end">
+        <button type="button" onClick={onHistory} className="flex h-11 items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 text-base font-semibold text-slate-700 active:bg-slate-50">
+          <IconClock width={20} height={20} />
+          {t('History')}
+        </button>
+      </div>
       {/* The camera as it is: nothing to line up with. Kept short so the take-photo button fits on the screen
           (the photo itself is the full camera picture). */}
       <div className="relative overflow-hidden rounded-2xl bg-black">
@@ -458,10 +463,7 @@ function Camera({ shots, onDrop, fails, message, checking, onPhoto, onKeepUnchec
         >
           <IconCamera width={34} height={34} />
         </button>
-        <button type="button" onClick={onHistory} className="flex h-12 items-center justify-center gap-1.5 rounded-2xl border border-slate-300 bg-white text-base font-semibold text-slate-700">
-          <IconClock width={20} height={20} />
-          {t('History')}
-        </button>
+        <span />
       </div>
 
       {/* The two photos, ticked as they are taken (any order); tap one to take it again */}
@@ -623,26 +625,40 @@ function Today({ mine, machineById }) {
 // ---- history: the records sent, newest first -----------------------------
 
 const PAGE = 40
+const monthName = (ym) => new Date(ym + '-01T00:00:00').toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })
 
-// Records already sent from this company: by default the person's own, or all
-// of them (of the machines at the location chosen). Grouped by day with the
-// day's litres; tap a record for its two photos.
-function History({ records, machineById, userId, loc, locations, onBack, onRefresh }) {
+// Every record of the company (of the machines at the location chosen), with
+// filters for the month and the machine. Grouped by day with the day's
+// litres; tap a record for its two photos.
+function History({ records, machineById, loc, locations, onBack, onRefresh }) {
   const t = useT()
-  const [who, setWho] = useState('me') // 'me' | 'all'
+  const [month, setMonth] = useState('') // 'YYYY-MM' or '' for every month
+  const [machineId, setMachineId] = useState('')
   const [shown, setShown] = useState(PAGE)
   const [open, setOpen] = useState(null) // id of the record opened
   const [refreshing, setRefreshing] = useState(false)
   const place = locations.find((l) => l.id === loc)
 
-  const list = useMemo(
+  // Records of the location chosen
+  const here = useMemo(
     () =>
-      records.filter((r) => {
-        if (who === 'me' && r.created_by !== userId) return false
-        if (loc && machineById.get(r.machine_id)?.location_id !== loc) return false
-        return true
-      }),
-    [records, who, userId, loc, machineById]
+      records
+        .filter((r) => !loc || machineById.get(r.machine_id)?.location_id === loc)
+        .sort((a, b) => String(b.record_date).localeCompare(String(a.record_date)) || String(b.created_at || '').localeCompare(String(a.created_at || ''))),
+    [records, loc, machineById]
+  )
+  // What the filters offer: the months and machines that have records
+  const months = useMemo(() => [...new Set(here.map((r) => String(r.record_date).slice(0, 7)))].sort().reverse(), [here])
+  const machineList = useMemo(
+    () =>
+      [...new Set(here.map((r) => r.machine_id))]
+        .map((id) => ({ id, label: vehicleLabel(machineById.get(id)) }))
+        .sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true })),
+    [here, machineById]
+  )
+  const list = useMemo(
+    () => here.filter((r) => (!month || String(r.record_date).startsWith(month)) && (!machineId || r.machine_id === machineId)),
+    [here, month, machineId]
   )
   const days = useMemo(() => {
     const out = []
@@ -664,20 +680,12 @@ function History({ records, machineById, userId, loc, locations, onBack, onRefre
       setRefreshing(false)
     }
   }
-
-  const tab = (v, label) => (
-    <button
-      type="button"
-      onClick={() => {
-        setWho(v)
-        setShown(PAGE)
-        setOpen(null)
-      }}
-      className={`h-11 flex-1 rounded-xl text-base font-semibold ${who === v ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'}`}
-    >
-      {label}
-    </button>
-  )
+  const pick = (set) => (e) => {
+    set(e.target.value)
+    setShown(PAGE)
+    setOpen(null)
+  }
+  const select = 'h-12 w-full min-w-0 rounded-xl border border-slate-300 bg-white px-3 text-base text-slate-900'
 
   return (
     <div className="mx-auto max-w-md space-y-3 pb-10">
@@ -694,13 +702,27 @@ function History({ records, machineById, userId, loc, locations, onBack, onRefre
         </button>
       </div>
 
-      <div className="flex gap-1 rounded-2xl bg-slate-100 p-1">
-        {tab('me', t('By me'))}
-        {tab('all', t('Everyone'))}
+      <div className="grid grid-cols-2 gap-2">
+        <select value={month} onChange={pick(setMonth)} className={select} aria-label={t('Month')}>
+          <option value="">{t('All months')}</option>
+          {months.map((m) => (
+            <option key={m} value={m}>
+              {monthName(m)}
+            </option>
+          ))}
+        </select>
+        <select value={machineId} onChange={pick(setMachineId)} className={select} aria-label={t('Machine or vehicle')}>
+          <option value="">{t('All machines')}</option>
+          {machineList.map((m) => (
+            <option key={m.id} value={m.id}>
+              {m.label}
+            </option>
+          ))}
+        </select>
       </div>
 
       <p className="text-sm text-slate-500">
-        {t('{n} records', { n: list.length })} · {num(sum(list, 'litres'), 2)} L
+        {list.length === 1 ? t('1 record') : t('{n} records', { n: list.length })} · {num(sum(list, 'litres'), 2)} L
       </p>
 
       {list.length === 0 && <p className="rounded-2xl bg-white p-6 text-center text-base text-slate-500 ring-1 ring-slate-200">{t('No records yet.')}</p>}
@@ -713,7 +735,7 @@ function History({ records, machineById, userId, loc, locations, onBack, onRefre
           </div>
           <ul className="divide-y divide-slate-100">
             {d.rows.map((r) => (
-              <HistoryRow key={r.id} r={r} machine={machineById.get(r.machine_id)} showWho={who === 'all'} open={open === r.id} onToggle={() => setOpen(open === r.id ? null : r.id)} />
+              <HistoryRow key={r.id} r={r} machine={machineById.get(r.machine_id)} open={open === r.id} onToggle={() => setOpen(open === r.id ? null : r.id)} />
             ))}
           </ul>
         </div>
@@ -728,7 +750,7 @@ function History({ records, machineById, userId, loc, locations, onBack, onRefre
   )
 }
 
-function HistoryRow({ r, machine, showWho, open, onToggle }) {
+function HistoryRow({ r, machine, open, onToggle }) {
   const t = useT()
   const [urls, setUrls] = useState(null) // path → link, once opened
   const [err, setErr] = useState('')
@@ -753,9 +775,8 @@ function HistoryRow({ r, machine, showWho, open, onToggle }) {
           <span className="block truncate text-base font-semibold text-slate-900">{vehicleLabel(machine)}</span>
           <span className="block truncate text-sm text-slate-500">
             {time}
-            {showWho && r.issued_by ? ` · ${r.issued_by}` : ''}
+            {r.issued_by ? ` · ${r.issued_by}` : ''}
           </span>
-          {r.remark && <span className="block truncate text-xs font-medium text-amber-700">{r.remark}</span>}
         </span>
         <span className="shrink-0 text-lg font-bold tabular-nums text-slate-900">{num(r.litres, 2)} L</span>
       </button>

@@ -563,6 +563,16 @@ export async function saveFuelRecord(companyId, { id, ...fields }) {
   if (error) throw friendly(error, RECORDS_SQL)
 }
 
+/** History → Edit: change the litres of a record (Edit on Fuel Record, or your own record). Returns the litres saved. */
+export async function setFuelRecordLitres(id, litres) {
+  const { data, error } = await supabase.rpc('machinery_fuel_record_set_litres', { p_id: id, p_litres: Number(litres) })
+  if (error) {
+    if (error.code === 'PGRST202') throw new Error('Database not up to date. Run the SQL migration …fuel_record_edit_litres.sql in Supabase.')
+    throw new Error(error.message || 'Could not save.')
+  }
+  return Number(data)
+}
+
 export async function deleteFuelRecord(id) {
   const { error } = await supabase.from(FUEL_RECORDS).delete().eq('id', id)
   if (error) throw friendly(error, RECORDS_SQL)

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useOutletContext } from 'react-router-dom'
 import { Spinner } from '../../components/ui.jsx'
 import { IconBack, IconCamera, IconCheck, IconClock } from '../../components/icons.jsx'
-import { listFuelRecords, listVehicles, openRecordPhoto, recordPhotos, removeRecordPhoto, saveFuelRecord, signRecordPhotos, uploadRecordPhoto, vehicleLabel } from '../../lib/diesel.js'
+import { listFuelRecords, listVehicles, openRecordPhoto, recordPhotos, removeRecordPhoto, saveFuelRecord, setFuelRecordLitres, signRecordPhotos, uploadRecordPhoto, vehicleLabel } from '../../lib/diesel.js'
 import { METER_READER_VERSION, readMeterPhoto } from '../../lib/ocr.js'
 import { machineStatus } from '../../lib/cmms.js'
 import { listLocations } from '../../lib/companies.js'
@@ -267,6 +267,8 @@ export default function FuelRecordMobile() {
         locations={locations}
         onBack={() => setHistory(false)}
         onRefresh={load}
+        mayEdit={(r) => access.can('fuel_record', 'edit') || (!!user?.id && r.created_by === user.id && canAdd)}
+        onEdited={(id, litres) => setRecords((list) => list.map((r) => (r.id === id ? { ...r, litres } : r)))}
       />
     )
 
@@ -630,7 +632,7 @@ const monthName = (ym) => new Date(ym + '-01T00:00:00').toLocaleDateString('en-G
 // Every record of the company (of the machines at the location chosen), with
 // filters for the month and the machine. Grouped by day with the day's
 // litres; tap a record for its two photos.
-function History({ records, machineById, loc, locations, onBack, onRefresh }) {
+function History({ records, machineById, loc, locations, onBack, onRefresh, mayEdit, onEdited }) {
   const t = useT()
   const [month, setMonth] = useState('') // 'YYYY-MM' or '' for every month
   const [machineId, setMachineId] = useState('')
@@ -735,7 +737,7 @@ function History({ records, machineById, loc, locations, onBack, onRefresh }) {
           </div>
           <ul className="divide-y divide-slate-100">
             {d.rows.map((r) => (
-              <HistoryRow key={r.id} r={r} machine={machineById.get(r.machine_id)} open={open === r.id} onToggle={() => setOpen(open === r.id ? null : r.id)} />
+              <HistoryRow key={r.id} r={r} machine={machineById.get(r.machine_id)} open={open === r.id} onToggle={() => setOpen(open === r.id ? null : r.id)} canEdit={mayEdit(r)} onEdited={onEdited} />
             ))}
           </ul>
         </div>
@@ -750,8 +752,31 @@ function History({ records, machineById, loc, locations, onBack, onRefresh }) {
   )
 }
 
-function HistoryRow({ r, machine, open, onToggle }) {
+function HistoryRow({ r, machine, open, onToggle, canEdit, onEdited }) {
   const t = useT()
+  const [editing, setEditing] = useState(false) // the litres being typed, while editing
+  const [value, setValue] = useState('')
+  const [saving, setSaving] = useState(false)
+  const [editErr, setEditErr] = useState('')
+  function startEdit() {
+    setValue(String(r.litres ?? ''))
+    setEditErr('')
+    setEditing(true)
+  }
+  async function saveEdit() {
+    if (!(Number(value) > 0)) return setEditErr(t('Enter the litres taken.'))
+    setSaving(true)
+    setEditErr('')
+    try {
+      const saved = await setFuelRecordLitres(r.id, value)
+      onEdited(r.id, saved)
+      setEditing(false)
+    } catch (e) {
+      setEditErr(e.message || t('Could not save.'))
+    } finally {
+      setSaving(false)
+    }
+  }
   const [urls, setUrls] = useState(null) // path → link, once opened
   const [err, setErr] = useState('')
   const photos = recordPhotos(r)
@@ -770,7 +795,8 @@ function HistoryRow({ r, machine, open, onToggle }) {
 
   return (
     <li>
-      <button type="button" onClick={onToggle} className="flex w-full items-center gap-3 px-4 py-3 text-left active:bg-slate-50">
+      <div className="flex items-center">
+      <button type="button" onClick={onToggle} className="flex min-w-0 flex-1 items-center gap-3 py-3 pl-4 pr-2 text-left active:bg-slate-50">
         <span className="min-w-0 flex-1">
           <span className="block truncate text-base font-semibold text-slate-900">{vehicleLabel(machine)}</span>
           <span className="block truncate text-sm text-slate-500">
@@ -780,6 +806,40 @@ function HistoryRow({ r, machine, open, onToggle }) {
         </span>
         <span className="shrink-0 text-lg font-bold tabular-nums text-slate-900">{num(r.litres, 2)} L</span>
       </button>
+      {canEdit && !editing && (
+        <button type="button" onClick={startEdit} className="mr-3 h-9 shrink-0 rounded-lg border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-700 active:bg-slate-50">
+          {t('Edit')}
+        </button>
+      )}
+      </div>
+      {editing && (
+        <div className="space-y-2 px-4 pb-3">
+          <div className="flex items-center gap-2">
+            <label className="text-sm font-semibold text-slate-600" htmlFor={'lt-' + r.id}>{t('Litres')}</label>
+            <input
+              id={'lt-' + r.id}
+              type="number"
+              inputMode="decimal"
+              step="0.001"
+              min="0"
+              value={value}
+              onChange={(e) => setValue(e.target.value)}
+              autoFocus
+              className="h-11 min-w-0 flex-1 rounded-xl border border-slate-300 bg-white px-3 text-lg font-semibold tabular-nums text-slate-900"
+            />
+            <span className="text-base font-semibold text-slate-600">L</span>
+          </div>
+          {editErr && <p className="text-sm text-red-700">{editErr}</p>}
+          <div className="flex gap-2">
+            <button type="button" onClick={() => setEditing(false)} disabled={saving} className="h-11 flex-1 rounded-xl border border-slate-300 bg-white text-base font-semibold text-slate-700 disabled:opacity-50">
+              {t('Cancel')}
+            </button>
+            <button type="button" onClick={saveEdit} disabled={saving} className="h-11 flex-1 rounded-xl bg-brand text-base font-semibold text-white active:bg-brand-dark disabled:opacity-50">
+              {saving ? t('Saving…') : t('Save')}
+            </button>
+          </div>
+        </div>
+      )}
       {open && (
         <div className="px-4 pb-3">
           {photos.length === 0 && <p className="text-sm text-slate-500">{t('No photo')}</p>}

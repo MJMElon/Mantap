@@ -344,7 +344,13 @@ const MS = {
   'Before (meter at 0000)': 'Sebelum (meter pada 0000)',
   'After (litres)': 'Selepas (liter)',
   'Machine (plate / label)': 'Mesin (plat / label)',
-  'Meter reader': 'Pembaca meter'
+  'Meter reader': 'Pembaca meter',
+  'Edit': 'Ubah',
+  'Save': 'Simpan',
+  'Cancel': 'Batal',
+  'Litres': 'Liter',
+  'Saving…': 'Menyimpan…',
+  'Could not save.': 'Tidak dapat simpan.'
 }
 
 const LANG_KEY = 'opp_lang' // Mantap's language setting (EN / BM in the user menu)

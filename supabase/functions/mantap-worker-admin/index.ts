@@ -101,17 +101,26 @@ async function write(q: PromiseLike<{ error: unknown }>) {
 const INTRANET_URL = Deno.env.get('INTRANET_SUPABASE_URL') ?? 'https://briqzyxfxsvulyizzbiu.supabase.co';
 const INTRANET_KEY = Deno.env.get('INTRANET_MODULE_API_KEY') ?? '';
 interface IntranetLoc { company_id: string; group_id?: string | null; name: string; sort_order: number | null; is_active: boolean }
-let mdCache: { at: number; locations: IntranetLoc[]; businesses: { id: string }[]; moduleCompanyIds: string[] } | null = null;
-async function intranetLocations(): Promise<{ locations: IntranetLoc[]; businesses: { id: string }[]; moduleCompanyIds: string[] }> {
+type IntranetCo = { id: string; opispro_id?: string | number | null; is_active?: boolean };
+let mdCache: { at: number; locations: IntranetLoc[]; businesses: { id: string }[]; moduleCompanyIds: string[]; companies: IntranetCo[] } | null = null;
+async function intranetLocations(): Promise<{ locations: IntranetLoc[]; businesses: { id: string }[]; moduleCompanyIds: string[]; companies: IntranetCo[] }> {
   if (mdCache && Date.now() - mdCache.at < 10 * 60 * 1000) return mdCache;
-  if (!INTRANET_KEY) return { locations: [], businesses: [], moduleCompanyIds: [] };
+  if (!INTRANET_KEY) return { locations: [], businesses: [], moduleCompanyIds: [], companies: [] };
   try {
     const res = await fetch(`${INTRANET_URL}/functions/v1/gw-master-data`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-gw-api-key': INTRANET_KEY }, body: '{}' });
-    if (!res.ok) return { locations: [], businesses: [], moduleCompanyIds: [] };
+    if (!res.ok) return { locations: [], businesses: [], moduleCompanyIds: [], companies: [] };
     const md = await res.json();
-    mdCache = { at: Date.now(), locations: md.locations ?? [], businesses: md.businesses ?? [], moduleCompanyIds: md.module_company_ids ?? [] };
+    mdCache = { at: Date.now(), locations: md.locations ?? [], businesses: md.businesses ?? [], moduleCompanyIds: md.module_company_ids ?? [], companies: md.companies ?? [] };
     return mdCache;
-  } catch { return { locations: [], businesses: [], moduleCompanyIds: [] }; }
+  } catch { return { locations: [], businesses: [], moduleCompanyIds: [], companies: [] }; }
+}
+/** The MJM Intranet company of a worker added at their first OPP sign-in (OPP's company_id = the
+ *  company's Opispro ID in the Intranet); null when OPP did not say or no company has that ID. */
+function oppCompanyOf(w: UserRow, companies: IntranetCo[]): string | null {
+  const opp = (w.permissions as Record<string, unknown> | null)?.__opp as { company_id?: unknown } | undefined;
+  const id = String(opp?.company_id ?? '').trim();
+  if (!id) return null;
+  return companies.find((c) => c.is_active !== false && String(c.opispro_id ?? '').trim() === id)?.id ?? null;
 }
 async function myCompanies(email: string, all = false): Promise<{ companies: { id: string; name: string }[]; locations: Record<string, string[]> }> {
   const db = serviceClient();
@@ -151,6 +160,9 @@ async function myCompanies(email: string, all = false): Promise<{ companies: { i
   }
   return { companies, locations };
 }
+
+/** Set Inactive in User Access (someone who is only in MANTAP): their Web / Mobile ticks kept here. */
+const inactiveOf = (p: Record<string, unknown>) => !!((p.mobile_permissions as Record<string, unknown> | null)?.__inactive);
 
 /** Who is calling: Super Admin, or Intranet user with web access. */
 async function authorize(req: Request, companyId: string | null = null) {
@@ -346,7 +358,7 @@ Deno.serve(handler(async (req, body) => {
       const waiting = (p: Record<string, unknown>) => {
         const em = String(p.email).toLowerCase();
         const w = byEmail.get(p.email as string);
-        return !p.web_access && !p.mobile_access && !!p.opispro_user_id && !inAnyCompany.has(em) && !(w?.estates ?? []).length;
+        return !inactiveOf(p) && !p.web_access && !p.mobile_access && !!p.opispro_user_id && !inAnyCompany.has(em) && !(w?.estates ?? []).length;
       };
       const show = (p: Record<string, unknown>) => p.waiting ? me.isSuper : !given || given.has(String(p.email).toLowerCase()) || inCompany(byEmail.get(p.email as string)?.estates, scope);
       return {
@@ -356,7 +368,7 @@ Deno.serve(handler(async (req, body) => {
             const worker = w && roleOf(w) === WORKER_ROLE ? w : null; // a Plantation Operation account's own permissions are not Mantap's
             const port = !!w && !worker;
             return {
-              ...p, added: true, port_account: port, waiting: waiting(p),
+              ...p, added: true, port_account: port, waiting: waiting(p), inactive: inactiveOf(p),
               estates: (worker?.estates ?? []).filter((e) => !scope || scope.has(e)),
               permissions: (port ? p.mobile_permissions : worker?.permissions) ?? p.mobile_permissions ?? {},
             };
@@ -412,6 +424,35 @@ Deno.serve(handler(async (req, body) => {
       return { ok: true, portAccount: portAccount && mobile };
     }
 
+    case 'portal_status': {
+      // Active / Inactive for someone who is only in MANTAP (not in Plantation Operation; a Plantation
+      // Operation account's status is set per company in port-user-access). Inactive: no Web, no
+      // Mobile (their ticks are kept and come back when made Active again).
+      const email = str(body.email, 200).toLowerCase();
+      if (body.status !== 'active' && body.status !== 'inactive') throw new ApiError('err_invalid');
+      if (email === me.email) throw new ApiError('err_forbidden', 403);
+      const { data: pu } = await db.from('mantap_portal_users').select('*').eq('email', email).maybeSingle();
+      if (!pu) throw new ApiError('err_not_found', 404);
+      const row = pu as { web_access?: boolean; mobile_access?: boolean; mobile_permissions?: Record<string, unknown> | null };
+      const { data: acct } = await db.from(USERS_TABLE).select(PUBLIC_COLUMNS).eq('email', email).maybeSingle();
+      const worker = acct && roleOf(acct as UserRow) === WORKER_ROLE ? acct as UserRow : null;
+      if (acct && !worker) throw new ApiError('err_forbidden', 403); // a Plantation Operation account
+      if (worker && !inCompany(worker.estates, scope) && !me.isSuper) throw new ApiError('err_forbidden', 403);
+      const mp = { ...(row.mobile_permissions ?? {}) } as Record<string, unknown>;
+      const was = mp.__inactive as { web?: boolean; mobile?: boolean } | undefined;
+      let web = !!row.web_access, mobile = !!row.mobile_access;
+      if (body.status === 'inactive') {
+        if (!was) mp.__inactive = { web, mobile };
+        web = false; mobile = false;
+      } else if (was) {
+        web = !!was.web; mobile = !!was.mobile;
+        delete mp.__inactive;
+      }
+      await write(db.from('mantap_portal_users').update({ web_access: web, mobile_access: mobile, mobile_permissions: Object.keys(mp).length ? mp : null, updated_at: new Date().toISOString() }).eq('email', email));
+      if (worker) await write(db.from(USERS_TABLE).update({ status: body.status === 'inactive' || !mobile ? 'inactive' : 'active' }).eq('id', worker.id));
+      return { ok: true, web_access: web, mobile_access: mobile };
+    }
+
     case 'portal_remove': {
       const email = str(body.email, 200).toLowerCase();
       if (email === me.email) throw new ApiError('err_forbidden', 403);
@@ -420,9 +461,10 @@ Deno.serve(handler(async (req, body) => {
     }
 
     case 'list': {
-      const [{ data, error }, estates] = await Promise.all([
+      const [{ data, error }, estates, md] = await Promise.all([
         db.from(USERS_TABLE).select(PUBLIC_COLUMNS).eq('permissions->>__role', WORKER_ROLE).order('name'),
         scopeEstates(companyId),
+        intranetLocations(),
       ]);
       if (error) throw error;
       // Worker details kept by PORT → Worker list (gender, type, …); empty before the 20261129 SQL
@@ -432,7 +474,16 @@ Deno.serve(handler(async (req, body) => {
         for (const x of (d ?? []) as Record<string, unknown>[]) details.set(Number(x.user_id), x);
       }
       // One company: only its workers, with only its estates shown
-      const workers = (data as UserRow[]).filter((r) => inScope(r.estates, scope)).map((r) => ({
+      // A worker with no location yet (added at their first OPP sign-in): only in the company OPP
+      // says they work for; OPP's company unknown in the Intranet: only a Super Admin sees them
+      const placed = (r: UserRow) => (r.estates ?? []).length > 0;
+      const shown = (r: UserRow) => {
+        if (placed(r)) return inScope(r.estates, scope);
+        const co = oppCompanyOf(r, md.companies);
+        return co ? !companyId || co === companyId : me.isSuper;
+      };
+      const workers = (data as UserRow[]).filter(shown).map((r) => ({
+        waiting: !placed(r) && !oppCompanyOf(r, md.companies),
         gender: String(details.get(r.id)?.gender ?? ''), workerType: String(details.get(r.id)?.worker_type ?? ''),
         workerNo: String(details.get(r.id)?.worker_no ?? ''), opisproId: String(details.get(r.id)?.opispro_id ?? ''),
         pinReadable: !!details.get(r.id)?.pin_locked,

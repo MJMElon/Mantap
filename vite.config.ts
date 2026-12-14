@@ -29,9 +29,10 @@ function offlineWorker(): Plugin {
   };
 }
 
-// Published at https://mjmelon.github.io/Mantap/
+// Published at https://mantap.opispro.com/ (custom domain; mjmelon.github.io/Mantap/ redirects there)
 export default defineConfig({
-  base: '/Mantap/',
+  // Relative paths: the same build works at https://mantap.opispro.com/ and https://mjmelon.github.io/Mantap/
+  base: './',
   plugins: [react(), offlineWorker()],
   build: {
     sourcemap: false,

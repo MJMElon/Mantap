@@ -1,6 +1,6 @@
 /**
  * Offline support shared by the Mantap app and Machinery:
- * - registerOfflineWorker(): installs /Mantap/sw.js so the pages open and show their last data with no signal.
+ * - registerOfflineWorker(): installs sw.js at the site's top folder so the pages open and show their last data with no signal.
  * - The outbox: a form saved with no signal is kept on this phone (IndexedDB, photos included)
  *   and sent by itself when the signal is back (on open, when back online, and every minute).
  */
@@ -8,9 +8,11 @@ import { useEffect, useState } from 'react';
 
 export function registerOfflineWorker() {
   if (!import.meta.env.PROD || !('serviceWorker' in navigator)) return;
-  const url = import.meta.env.BASE_URL + 'sw.js';
+  // The site's top folder, from this built file (in assets/): the same for the app and Machinery
+  // pages, at https://mantap.opispro.com/ or https://mjmelon.github.io/Mantap/
+  const root = new URL('../', import.meta.url).href;
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register(url, { scope: import.meta.env.BASE_URL }).catch((e) => console.warn('[offline] worker not installed', e));
+    navigator.serviceWorker.register(root + 'sw.js', { scope: root }).catch((e) => console.warn('[offline] worker not installed', e));
   });
 }
 

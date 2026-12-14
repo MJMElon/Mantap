@@ -5,8 +5,10 @@ import { createClient, type SupabaseClient } from 'jsr:@supabase/supabase-js@2';
 // (Worker Manage → Worker list), so its address is always allowed.
 const PORT_ORIGIN = 'https://oliviawsc.github.io';
 const ALLOWED_ORIGINS = [...new Set([
-  ...(Deno.env.get('MANTAP_ALLOWED_ORIGINS') ?? 'https://mjmelon.github.io,http://localhost:5173,http://localhost:4173').split(',').map((o: string) => o.trim()).filter(Boolean),
+  ...(Deno.env.get('MANTAP_ALLOWED_ORIGINS') ?? 'https://mantap.opispro.com,https://mjmelon.github.io,http://localhost:5173,http://localhost:4173').split(',').map((o: string) => o.trim()).filter(Boolean),
   PORT_ORIGIN,
+  // Mantap's own addresses: its domain, and GitHub Pages (which sends people on to the domain)
+  'https://mantap.opispro.com', 'https://mjmelon.github.io',
 ])];
 
 export const SUPER_ADMIN_EMAIL = Deno.env.get('SUPER_ADMIN_EMAIL') ?? 'hqadmin.puigroups@gmail.com';

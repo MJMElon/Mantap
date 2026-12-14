@@ -24,7 +24,7 @@ export interface Config {
   clientId: string;
   clientSecret: string;
   redirectUri: string;     // …/functions/v1/mantap-opispro/callback, as registered with OPIS PRO
-  appUrl: string;          // the Mantap app, e.g. https://mjmelon.github.io/Mantap/
+  appUrl: string;          // the Mantap app, e.g. https://mantap.opispro.com/
   cookiePath: string;      // /functions/v1/mantap-opispro
   cookieKey: CryptoKey;    // HMAC key that signs the cookie
 }

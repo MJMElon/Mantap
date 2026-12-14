@@ -860,10 +860,147 @@ export async function readMeterWith(source, recognize, { allowZero = false } = {
       if (reads.length === WINDOW_SIZES.length && reads.every((r) => r === reads[0]) && (Number(reads[0]) > 0 || allowZero)) return Number(reads[0])
     }
   }
-  return null
+  // No window found or read: look for the white digits themselves.
+  return readLightDigits(source, recognize, allowZero)
 }
 
+// ---- white digits found by their own shapes ---------------------------------------
+// Some meters have no light face plate round the number window (dark body,
+// worn or painted plates, a coloured light): the window cannot be told from
+// what is round it. The digits themselves still show: white, tall, side by
+// side, as tall as each other and evenly spaced. They are found directly, as
+// the lightest parts of the photo (the lowest of red / green / blue, so a
+// tinted plate or light does not count as white).
 
+/** Rows of 3 to 5 white digit shapes, tallest first: [{ blobs, w, mh }] at `max` px. */
+function lightDigitRows(source, max) {
+  const sw = source.width
+  const sh = source.height
+  const scale = Math.min(1, max / Math.max(sw, sh))
+  const w = Math.max(1, Math.round(sw * scale))
+  const h = Math.max(1, Math.round(sh * scale))
+  const c = document.createElement('canvas')
+  c.width = w
+  c.height = h
+  const ctx = c.getContext('2d', { willReadFrequently: true })
+  ctx.drawImage(source, 0, 0, w, h)
+  const d = ctx.getImageData(0, 0, w, h).data
+  const v = new Uint8Array(w * h)
+  for (let i = 0, j = 0; i < d.length; i += 4, j++) v[j] = Math.min(d[i], d[i + 1], d[i + 2])
+  const t0 = otsu(v)
+  const rows = []
+  const seen = new Set()
+  for (const t of [t0, Math.round(t0 + (255 - t0) * 0.25)]) {
+    const label = new Uint8Array(w * h)
+    const stack = []
+    const blobs = []
+    for (let start = 0; start < w * h; start++) {
+      if (v[start] < t || label[start]) continue
+      let x0 = w, x1 = 0, y0 = h, y1 = 0
+      const pix = []
+      stack.push(start)
+      label[start] = 1
+      while (stack.length) {
+        const p = stack.pop()
+        const x = p % w
+        const y = (p - x) / w
+        pix.push(p)
+        if (x < x0) x0 = x
+        if (x > x1) x1 = x
+        if (y < y0) y0 = y
+        if (y > y1) y1 = y
+        if (x > 0 && !label[p - 1] && v[p - 1] >= t) { label[p - 1] = 1; stack.push(p - 1) }
+        if (x < w - 1 && !label[p + 1] && v[p + 1] >= t) { label[p + 1] = 1; stack.push(p + 1) }
+        if (y > 0 && !label[p - w] && v[p - w] >= t) { label[p - w] = 1; stack.push(p - w) }
+        if (y < h - 1 && !label[p + w] && v[p + w] >= t) { label[p + w] = 1; stack.push(p + w) }
+      }
+      const bw = x1 - x0 + 1
+      const bh = y1 - y0 + 1
+      // A digit: tall, not wider than tall, not a solid block, not touching the photo's edge.
+      if (bh < h * 0.03 || bh > h * 0.4 || bw > bh * 1.05 || bw < bh * 0.12) continue
+      const fill = pix.length / (bw * bh)
+      if (fill < 0.12 || fill > 0.85) continue
+      if (y0 <= 0 || y1 >= h - 1) continue
+      blobs.push({ x0, x1, y0, y1, bw, bh, pix, cy: (y0 + y1) / 2 })
+    }
+    // Rows: shapes of one height on one line, evenly spaced, with no room for another digit at the ends.
+    blobs.sort((a, b) => a.x0 - b.x0)
+    for (const seed of blobs) {
+      const mates = blobs.filter((b) => b.bh > seed.bh * 0.8 && b.bh < seed.bh * 1.25 && Math.abs(b.cy - seed.cy) < seed.bh * 0.25)
+      if (mates.length < 3 || mates.length > 5) continue
+      const mh = mates.map((b) => b.bh).sort((a, b) => a - b)[mates.length >> 1]
+      const mids = mates.map((b) => (b.x0 + b.x1) / 2)
+      const steps = mids.slice(1).map((m, i) => m - mids[i])
+      const sorted = [...steps].sort((a, b) => a - b)
+      const pitch = sorted[sorted.length >> 1]
+      if (sorted[0] < pitch * 0.75 || sorted[sorted.length - 1] > pitch * 1.3 || pitch > mh * 1.6 || pitch < mh * 0.6) continue
+      // A shape of the same size one step past either end (a vent slot, a letter, a digit
+      // that was missed) means this is not a whole number row. The window's edge or a
+      // tick mark close by is not a step away, and does not count.
+      const first = mids[0]
+      const last = mids[mids.length - 1]
+      const near = blobs.some((b) => {
+        if (mates.includes(b) || Math.abs(b.cy - seed.cy) > mh * 0.3 || b.bh < mh * 0.8 || b.bh > mh * 1.25) return false
+        const m = (b.x0 + b.x1) / 2
+        return Math.abs(first - pitch - m) < pitch * 0.35 || Math.abs(m - last - pitch) < pitch * 0.35
+      })
+      if (near) continue
+      const key = mates.map((b) => b.x0).join(',') + ':' + Math.round(mh)
+      if (seen.has(key)) continue
+      seen.add(key)
+      rows.push({ blobs: mates, w, mh })
+    }
+  }
+  return rows.sort((a, b) => b.mh - a.mh)
+}
+
+/** A row of white digit shapes redrawn black on a clean white line. */
+function lightRowLine(row) {
+  const { blobs, w, mh } = row
+  const gap = Math.round(mh * 0.25)
+  const pad = Math.round(mh * 0.5)
+  const c = document.createElement('canvas')
+  c.width = pad * 2 + blobs.reduce((n, b) => n + b.bw, 0) + gap * (blobs.length - 1)
+  c.height = pad * 2 + Math.max(...blobs.map((b) => b.bh))
+  const o = c.getContext('2d')
+  o.fillStyle = '#fff'
+  o.fillRect(0, 0, c.width, c.height)
+  const img = o.getImageData(0, 0, c.width, c.height)
+  let x = pad
+  for (const b of blobs) {
+    for (const p of b.pix) {
+      const px = (p % w) - b.x0 + x
+      const py = Math.floor(p / w) - b.y0 + pad
+      const k = (py * c.width + px) * 4
+      img.data[k] = img.data[k + 1] = img.data[k + 2] = 0
+    }
+    x += b.bw + gap
+  }
+  o.putImageData(img, 0, 0)
+  return { canvas: c, count: blobs.length }
+}
+
+// The photo is looked at in two sizes; the tallest number row must read the same in both.
+const LIGHT_SIZES = [800, 1200]
+
+/** Litres from white digits found by their shapes (see above), or null. */
+async function readLightDigits(source, recognize, allowZero) {
+  const reads = []
+  for (const max of LIGHT_SIZES) {
+    let got = null
+    for (const row of lightDigitRows(source, max).slice(0, 4)) {
+      const line = lightRowLine(row)
+      const raw = digitsOf(await recognize(line.canvas))
+      if (raw.length === line.count) {
+        got = raw
+        break
+      }
+    }
+    if (got == null) return null
+    reads.push(got)
+  }
+  return reads.every((r) => r === reads[0]) && (Number(reads[0]) > 0 || allowZero) ? Number(reads[0]) : null
+}
 
 // A second reader that only knows digits and takes each window as one word.
 let digitWorker = null
@@ -877,7 +1014,7 @@ async function getDigitWorker() {
 }
 
 /** Version of the meter reader, shown small on the phone form so a stale copy of the app can be told apart. */
-export const METER_READER_VERSION = 5
+export const METER_READER_VERSION = 6
 
 /**
  * Reads the litres shown on a meter photo. Returns { litres } (null when unsure) or { litres: null, error }.

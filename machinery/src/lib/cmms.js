@@ -199,7 +199,11 @@ export async function uploadCaseFile(companyId, userId, file) {
       : upload.type === 'image/png' ? 'png' : upload.type === 'image/webp' ? 'webp' : 'jpg'
   const path = `${companyId}/${userId}/${crypto.randomUUID()}.${ext}`
   const contentType = audio ? (ext === 'webm' ? 'video/webm' : 'video/mp4') : upload.type || (video ? 'video/mp4' : 'image/jpeg')
-  const { error } = await supabase.storage.from(CASE_FILES).upload(path, upload, { contentType })
+  // A file is sent with its own type, whatever contentType says: a voice message
+  // (audio/mp4 on iPhone, audio/webm elsewhere) is relabelled as the video the
+  // bucket takes, and so is a video the phone gave no type.
+  const body = upload.type === contentType ? upload : new Blob([upload], { type: contentType })
+  const { error } = await supabase.storage.from(CASE_FILES).upload(path, body, { contentType })
   if (error) throw new Error(/mime|type/i.test(error.message || '') ? 'This kind of file cannot be sent. Use a photo or an MP4 video.' : 'Could not upload the file. Please try again.')
   return path
 }

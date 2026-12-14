@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { Badge, Spinner } from '../../components/ui.jsx'
-import { IconBack, IconFuel, IconWarning, IconWrench } from '../../components/icons.jsx'
+import { IconBack, IconClock, IconFuel, IconWarning, IconWrench } from '../../components/icons.jsx'
 import { CompanyProvider, useCompany } from '../../lib/CompanyContext.jsx'
 import { useAuth } from '../../auth/AuthContext.jsx'
 import { usePerms } from '../../lib/perms.js'
@@ -64,6 +64,7 @@ function PageHead() {
     path === '/app' ? [t('Machinery'), null]
     : path === '/app/fuel' ? [t('Diesel Usage Record'), '/app']
     : path === '/app/service' ? [t('Machine Service & Maintenance'), '/app']
+    : path === '/app/service/history' ? [t('Service & repair history'), '/app/service']
     : path.startsWith('/app/request/') ? [t('Your request'), '/app/service']
     : path === '/app/breakdown' ? [type ? t(type) : t('Machinery breakdown'), type ? '/app/breakdown' : null]
     : null
@@ -419,18 +420,18 @@ export function WorkerBreakdown() {
   )
 }
 
-// Machine Service & Maintenance: the three things to record, and the person's own requests.
-export function WorkerService() {
-  const t = useT()
+// The worker's own cases, a request and the service / repair recorded for it
+// shown as one (the record's details under the request). Each row knows
+// whether its case is closed: closed ones go to History.
+function useMyCases() {
   const w = useWorker()
-  const navigate = useNavigate()
   const [machines, setMachines] = useState([])
-  const [mine, setMine] = useState([])
+  const [mine, setMine] = useState(null)
   const { current, user } = w
 
   const load = useCallback(async () => {
     if (!current || !user) return
-    const [m, c] = await Promise.all([listMachines(current.id).catch(() => []), listMyCases(current.id, user.id).catch(() => [])])
+    const [m, c] = await Promise.all([listMachines(current.id).catch(() => []), listMyCases(current.id, user.id, 1000).catch(() => [])])
     setMachines(m)
     setMine(c)
   }, [current, user])
@@ -438,14 +439,26 @@ export function WorkerService() {
     load()
   }, [load])
   const machineById = useMemo(() => new Map(machines.map((m) => [m.id, m])), [machines])
-  // A request and the service / repair recorded for it are one case: show the
-  // request once, with the record's details under it.
-  const { rows, doneFor } = useMemo(() => {
-    const ids = new Set(mine.map((c) => c.id))
+  const { open, closed, doneFor } = useMemo(() => {
+    const list = mine || []
+    const ids = new Set(list.map((c) => c.id))
     const doneFor = new Map()
-    for (const c of mine) if (c.request_id && ids.has(c.request_id)) doneFor.set(c.request_id, c)
-    return { rows: mine.filter((c) => !(c.request_id && ids.has(c.request_id))), doneFor }
+    for (const c of list) if (c.request_id && ids.has(c.request_id)) doneFor.set(c.request_id, c)
+    const rows = list.filter((c) => !(c.request_id && ids.has(c.request_id)))
+    // Newest closed first
+    const closed = rows.filter((c) => c.status === 'solved').sort((a, b) => String(b.solved_at || b.opened_at).localeCompare(String(a.solved_at || a.opened_at)))
+    return { open: rows.filter((c) => c.status !== 'solved'), closed, doneFor }
   }, [mine])
+  return { w, loaded: mine != null, open, closed, doneFor, machineById }
+}
+
+// Machine Service & Maintenance: the things to record, and the person's cases
+// still open. Closed cases are under History.
+export function WorkerService() {
+  const t = useT()
+  const navigate = useNavigate()
+  const { w, loaded, open, closed, doneFor, machineById } = useMyCases()
+  const { current } = w
 
   if (!w.ready) return <Loading />
   if (!current) return <Notice title={t('No company')} body={t('No company is set up for this app yet. Ask the office.')} />
@@ -465,47 +478,126 @@ export function WorkerService() {
 
           <div className="rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-200">
             <p className="mb-1 text-sm font-semibold text-slate-600">{t('Your requests')}</p>
-            {mine.length === 0 ? (
-              <p className="py-4 text-center text-sm text-slate-400">{t('Nothing sent yet.')}</p>
+            {!loaded ? (
+              <div className="flex justify-center py-4 text-brand">
+                <Spinner className="h-6 w-6" />
+              </div>
+            ) : open.length === 0 ? (
+              <p className="py-4 text-center text-sm text-slate-500">{t('No open case.')}</p>
             ) : (
               <ul className="divide-y divide-slate-100">
-                {rows.map((c) => {
-                  const s = myStatus(c)
-                  const done = doneFor.get(c.id)
-                  return (
-                    <li key={c.id}>
-                      <button
-                        type="button"
-                        disabled={!isRequest(c)}
-                        onClick={() => navigate(`/app/request/${c.id}`)}
-                        className="flex w-full items-center justify-between gap-3 py-2.5 text-left enabled:active:bg-slate-50"
-                      >
-                        <span className="min-w-0">
-                          <span className="block truncate text-base font-bold text-slate-900">
-                            {t('Case')} {caseNo(c)} · {c.machine_name || t('Machine')}
-                          </span>
-                          <span className="block truncate text-sm text-slate-500">
-                            {caseSummary(c, machineById.get(c.machine_id)) || t('Request')} · {shortDay(c.opened_at)}
-                          </span>
-                          {done && (
-                            <span className="block truncate text-sm font-medium text-green-700">
-                              {t('Done')}: {caseSummary(done, machineById.get(done.machine_id)) || t('Recorded')} · {shortDay(done.opened_at)}
-                            </span>
-                          )}
-                        </span>
-                        <Badge color={s.color} className="shrink-0 px-2.5 py-1 text-[13px] font-semibold">
-                          {t(s.label)}
-                        </Badge>
-                      </button>
-                    </li>
-                  )
-                })}
+                {open.map((c) => (
+                  <CaseRow key={c.id} c={c} done={doneFor.get(c.id)} machineById={machineById} />
+                ))}
               </ul>
             )}
           </div>
+
+          <button
+            type="button"
+            onClick={() => navigate('/app/service/history')}
+            className="flex h-14 w-full items-center justify-between gap-3 rounded-2xl border-2 border-slate-200 bg-white px-4 text-left shadow-sm active:border-brand"
+          >
+            <span className="flex items-center gap-3 text-lg font-bold text-slate-900">
+              <IconClock width={24} height={24} className="text-slate-500" />
+              {t('History')}
+            </span>
+            <span className="flex items-center gap-2 text-base text-slate-500">
+              {loaded && t('{n} closed', { n: closed.length })}
+              <span className="text-2xl text-slate-400">›</span>
+            </span>
+          </button>
         </>
       )}
     </div>
+  )
+}
+
+const HISTORY_PAGE = 30
+
+// History: the person's closed cases (service and repair, requested or done in house), newest closed first.
+export function WorkerServiceHistory() {
+  const t = useT()
+  const { w, loaded, closed, doneFor, machineById } = useMyCases()
+  const [kind, setKind] = useState('all') // 'all' | 'service' | 'repair'
+  const [shown, setShown] = useState(HISTORY_PAGE)
+  const list = useMemo(() => (kind === 'all' ? closed : closed.filter((c) => String(c.case_type || '').startsWith(kind))), [closed, kind])
+
+  if (!w.ready || !loaded) return <Loading />
+  if (!w.current) return <Notice title={t('No company')} body={t('No company is set up for this app yet. Ask the office.')} />
+
+  const tab = (v, label) => (
+    <button
+      type="button"
+      onClick={() => {
+        setKind(v)
+        setShown(HISTORY_PAGE)
+      }}
+      className={`h-11 flex-1 rounded-xl text-base font-semibold ${kind === v ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'}`}
+    >
+      {label}
+    </button>
+  )
+  return (
+    <div className="mx-auto max-w-md space-y-3 pb-10">
+      <div className="flex gap-1 rounded-2xl bg-slate-100 p-1">
+        {tab('all', t('All'))}
+        {tab('service', t('Service'))}
+        {tab('repair', t('Repair'))}
+      </div>
+      <div className="rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-200">
+        <p className="mb-1 text-sm font-semibold text-slate-600">{t('Closed cases')} · {list.length}</p>
+        {list.length === 0 ? (
+          <p className="py-4 text-center text-sm text-slate-500">{t('No closed case yet.')}</p>
+        ) : (
+          <ul className="divide-y divide-slate-100">
+            {list.slice(0, shown).map((c) => (
+              <CaseRow key={c.id} c={c} done={doneFor.get(c.id)} machineById={machineById} closedOn />
+            ))}
+          </ul>
+        )}
+      </div>
+      {list.length > shown && (
+        <button type="button" onClick={() => setShown((n) => n + HISTORY_PAGE)} className="h-12 w-full rounded-2xl border border-slate-300 bg-white text-base font-semibold text-slate-700">
+          {t('Show more')}
+        </button>
+      )}
+    </div>
+  )
+}
+
+// One case: number, machine, what it was, the work recorded for it, and its status.
+function CaseRow({ c, done, machineById, closedOn }) {
+  const t = useT()
+  const navigate = useNavigate()
+  const s = myStatus(c)
+  return (
+    <li>
+      <button
+        type="button"
+        disabled={!isRequest(c)}
+        onClick={() => navigate(`/app/request/${c.id}`)}
+        className="flex w-full items-center justify-between gap-3 py-2.5 text-left enabled:active:bg-slate-50"
+      >
+        <span className="min-w-0">
+          <span className="block truncate text-base font-bold text-slate-900">
+            {t('Case')} {caseNo(c)} · {c.machine_name || t('Machine')}
+          </span>
+          <span className="block truncate text-sm text-slate-500">
+            {caseSummary(c, machineById.get(c.machine_id)) || t('Request')} · {shortDay(c.opened_at)}
+          </span>
+          {done && (
+            <span className="block truncate text-sm font-medium text-green-700">
+              {t('Done')}: {caseSummary(done, machineById.get(done.machine_id)) || t('Recorded')} · {shortDay(done.opened_at)}
+            </span>
+          )}
+          {closedOn && c.solved_at && <span className="block truncate text-xs text-slate-500">{t('Closed {date}', { date: shortDay(c.solved_at) })}</span>}
+        </span>
+        <Badge color={s.color} className="shrink-0 px-2.5 py-1 text-[13px] font-semibold">
+          {t(s.label)}
+        </Badge>
+      </button>
+    </li>
   )
 }
 

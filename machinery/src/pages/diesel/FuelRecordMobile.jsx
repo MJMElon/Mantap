@@ -560,28 +560,28 @@ function Review({ company, user, shots, machines, locations, loc, pickLocation, 
         {machines.length === 0 && <p className="mt-2 text-sm text-slate-500">{t('No machine in this location.')}</p>}
       </div>
 
-      {/* Which tank the diesel came out of: shown when the location has one, chosen when it has more */}
+      {/* Which tank the diesel came out of: shown when the location has one, chosen from a dropdown when it has more */}
       {tankChoices.length > 0 && (
         <div className={field}>
           <p className="text-sm font-semibold text-slate-500">{t('Diesel tank')}</p>
           {tankChoices.length === 1 ? (
             <p className="mt-1 text-xl font-bold text-slate-900">{tankChoices[0].name}</p>
           ) : (
-            <div className="mt-2 grid grid-cols-2 gap-2">
+            <select
+              value={tankId}
+              onChange={(e) => setTankId(e.target.value)}
+              className={`mt-2 h-12 w-full rounded-xl border bg-white px-3 text-base text-slate-900 ${tankId ? 'border-slate-300' : 'border-amber-400'}`}
+              aria-label={t('Diesel tank')}
+            >
+              <option value="">{t('Choose the diesel tank…')}</option>
               {tankChoices.map((x) => (
-                <button
-                  key={x.id}
-                  type="button"
-                  onClick={() => setTankId(x.id)}
-                  aria-pressed={tankId === x.id}
-                  className={`min-h-[3.5rem] rounded-xl border-2 px-3 py-2 text-base font-bold ${tankId === x.id ? 'border-brand bg-brand text-white' : 'border-slate-300 bg-white text-slate-800'}`}
-                >
+                <option key={x.id} value={x.id}>
                   {x.name}
-                </button>
+                </option>
               ))}
-            </div>
+            </select>
           )}
-          {tankChoices.length > 1 && !tankId && <p className="mt-2 text-sm font-medium text-amber-700">{t('Tap the tank the diesel came out of.')}</p>}
+          {tankChoices.length > 1 && !tankId && <p className="mt-2 text-sm font-medium text-amber-700">{t('Choose the tank the diesel came out of.')}</p>}
         </div>
       )}
 

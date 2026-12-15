@@ -428,8 +428,14 @@ interface I18nValue {
 }
 const I18nContext = createContext<I18nValue | null>(null);
 
+// BM is the default for everyone. Once per device, put back BM (earlier pages saved EN when
+// nothing was chosen yet); after that a person's own EN / BM choice stays.
+const BM_RESET_KEY = 'opp_lang_bm1';
 function readLang(): Lang {
-  try { return localStorage.getItem(LANG_KEY) === 'ms' ? 'ms' : 'en'; } catch { return 'en'; }
+  try {
+    if (!localStorage.getItem(BM_RESET_KEY)) { localStorage.setItem(LANG_KEY, 'ms'); localStorage.setItem(BM_RESET_KEY, '1'); }
+    return localStorage.getItem(LANG_KEY) === 'en' ? 'en' : 'ms';
+  } catch { return 'ms'; }
 }
 
 export function I18nProvider({ children }: { children: ReactNode }) {

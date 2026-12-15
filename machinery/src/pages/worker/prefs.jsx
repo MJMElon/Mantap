@@ -369,7 +369,11 @@ const english = (s, vars) => fill(s, vars)
 const Prefs = createContext({ lang: 'en', theme: 'light', t: english, setLang() {}, setTheme() {} })
 
 export function WorkerPrefs({ children }) {
-  const [lang, setLangState] = useState(() => read(LANG_KEY, ['en', 'ms'], 'en'))
+  const [lang, setLangState] = useState(() => {
+    // BM is the default for everyone (once per device, put back BM; then the person's own choice stays)
+    try { if (!localStorage.getItem('opp_lang_bm1')) { localStorage.setItem(LANG_KEY, 'ms'); localStorage.setItem('opp_lang_bm1', '1') } } catch { /* private mode */ }
+    return read(LANG_KEY, ['en', 'ms'], 'ms')
+  })
   const [theme, setThemeState] = useState(() => read(THEME_KEY, ['light', 'dark'], 'light'))
   const save = (key, v) => {
     try {

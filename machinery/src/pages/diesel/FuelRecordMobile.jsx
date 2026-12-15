@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useNavigate, useOutletContext } from 'react-router-dom'
+import { useNavigate, useOutletContext, useSearchParams } from 'react-router-dom'
 import { Spinner } from '../../components/ui.jsx'
-import { IconBack, IconCamera, IconCheck, IconClock } from '../../components/icons.jsx'
+import { IconCamera, IconCheck, IconClock } from '../../components/icons.jsx'
 import { listFuelRecords, listVehicles, openRecordPhoto, recordPhotos, removeRecordPhoto, saveFuelRecord, setFuelRecordLitres, signRecordPhotos, uploadRecordPhoto, vehicleLabel } from '../../lib/diesel.js'
 import { METER_READER_VERSION, readMeterPhoto } from '../../lib/ocr.js'
 import { machineStatus } from '../../lib/cmms.js'
@@ -61,7 +61,10 @@ export default function FuelRecordMobile() {
   const [busy, setBusy] = useState(false)
   const [saved, setSaved] = useState(null)
   const [locations, setLocations] = useState([])
-  const [history, setHistory] = useState(false)
+  // History is its own address (/app/fuel?view=history), so the History button in the page title bar opens it
+  const [params] = useSearchParams()
+  const history = params.get('view') === 'history'
+  const setHistory = (on) => navigate(on ? '/app/fuel?view=history' : '/app/fuel')
   const [loc, setLoc] = useState(() => {
     try {
       return localStorage.getItem(SITE_LOCATION_KEY) || ''
@@ -265,7 +268,6 @@ export default function FuelRecordMobile() {
         machineById={machineById}
         loc={loc}
         locations={locations}
-        onBack={() => setHistory(false)}
         onRefresh={load}
         mayEdit={(r) => access.can('fuel_record', 'edit') || (!!user?.id && r.created_by === user.id && canAdd)}
         onEdited={(id, litres) => setRecords((list) => list.map((r) => (r.id === id ? { ...r, litres } : r)))}
@@ -292,7 +294,7 @@ export default function FuelRecordMobile() {
         <button onClick={() => navigate('/app')} className="h-14 w-full rounded-2xl border border-slate-300 bg-white text-lg font-semibold text-slate-700">
           {t('Back to Worker CMMS')}
         </button>
-        <button onClick={() => setHistory(true)} className="flex h-14 w-full items-center justify-center gap-2 rounded-2xl border border-slate-300 bg-white text-lg font-semibold text-slate-700">
+        <button onClick={() => { setSaved(null); setHistory(true) }} className="flex h-14 w-full items-center justify-center gap-2 rounded-2xl border border-slate-300 bg-white text-lg font-semibold text-slate-700">
           <IconClock width={22} height={22} />
           {t('History')}
         </button>
@@ -336,7 +338,6 @@ export default function FuelRecordMobile() {
       checking={checking}
       onPhoto={takePhoto}
       onKeepUnchecked={keepUnchecked}
-      onHistory={() => setHistory(true)}
       onCancel={() => (Object.keys(shots).length ? restart() : navigate('/app'))}
     />
   )
@@ -344,7 +345,7 @@ export default function FuelRecordMobile() {
 
 // ---- camera -----------------------------------------------------------------
 
-function Camera({ shots, onDrop, fails, message, checking, onPhoto, onKeepUnchecked, onHistory, onCancel }) {
+function Camera({ shots, onDrop, fails, message, checking, onPhoto, onKeepUnchecked, onCancel }) {
   const t = useT()
   const video = useRef(null)
   const fileInput = useRef(null)
@@ -393,12 +394,6 @@ function Camera({ shots, onDrop, fails, message, checking, onPhoto, onKeepUnchec
   const missing = SLOTS.filter((s) => !shots[s])
   return (
     <div className="mx-auto max-w-md space-y-3">
-      <div className="flex justify-end">
-        <button type="button" onClick={onHistory} className="flex h-11 items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 text-base font-semibold text-slate-700 active:bg-slate-50">
-          <IconClock width={20} height={20} />
-          {t('History')}
-        </button>
-      </div>
       {/* The camera as it is: nothing to line up with. Kept short so the take-photo button fits on the screen
           (the photo itself is the full camera picture). */}
       <div className="relative overflow-hidden rounded-2xl bg-black">
@@ -632,7 +627,7 @@ const monthName = (ym) => new Date(ym + '-01T00:00:00').toLocaleDateString('en-G
 // Every record of the company (of the machines at the location chosen), with
 // filters for the month and the machine. Grouped by day with the day's
 // litres; tap a record for its two photos.
-function History({ records, machineById, loc, locations, onBack, onRefresh, mayEdit, onEdited }) {
+function History({ records, machineById, loc, locations, onRefresh, mayEdit, onEdited }) {
   const t = useT()
   const [month, setMonth] = useState('') // 'YYYY-MM' or '' for every month
   const [machineId, setMachineId] = useState('')
@@ -692,13 +687,7 @@ function History({ records, machineById, loc, locations, onBack, onRefresh, mayE
   return (
     <div className="mx-auto max-w-md space-y-3 pb-10">
       <div className="flex items-center gap-2">
-        <button type="button" onClick={onBack} aria-label={t('Back')} className="flex h-11 w-11 items-center justify-center rounded-xl border border-slate-300 bg-white text-slate-700">
-          <IconBack width={22} height={22} />
-        </button>
-        <div className="min-w-0 flex-1">
-          <p className="text-xl font-bold text-slate-900">{t('Diesel history')}</p>
-          <p className="truncate text-sm text-slate-500">{place ? place.name : t('All locations')}</p>
-        </div>
+        <p className="min-w-0 flex-1 truncate text-base font-semibold text-slate-600">{place ? place.name : t('All locations')}</p>
         <button type="button" onClick={refresh} disabled={refreshing} className="h-11 rounded-xl border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-700 disabled:opacity-50">
           {refreshing ? <Spinner className="h-5 w-5" /> : t('Refresh')}
         </button>

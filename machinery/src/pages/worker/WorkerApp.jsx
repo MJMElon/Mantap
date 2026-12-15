@@ -60,25 +60,31 @@ function PageHead() {
   const { pathname, search } = useLocation()
   const path = pathname.replace(/\/$/, '')
   const type = new URLSearchParams(search).get('type')
+  const fuelHistory = path === '/app/fuel' && new URLSearchParams(search).get('view') === 'history'
   const head =
     path === '/app' ? [t('Machinery'), null]
-    : path === '/app/fuel' ? [t('Diesel Usage Record'), '/app']
+    : path === '/app/fuel' ? (fuelHistory ? [t('Diesel history'), '/app/fuel'] : [t('Diesel Usage Record'), '/app'])
     : path === '/app/service' ? [t('Machine Service & Maintenance'), '/app']
     : path === '/app/service/history' ? [t('Service & repair history'), '/app/service']
     : path.startsWith('/app/request/') ? [t('Your request'), '/app/service']
     : path === '/app/breakdown' ? [type ? t(type) : t('Machinery breakdown'), type ? '/app/breakdown' : null]
     : null
   if (!head) return null
-  // Machine Service & Maintenance: History (closed cases) as a small icon on the right
-  const right =
-    path === '/app/service' ? (
-      <Link to="/app/service/history" className="absolute right-2 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-xl text-slate-700 active:bg-slate-100" aria-label={t('History')} title={t('History')}>
-        <IconClock width={24} height={24} />
-      </Link>
-    ) : null
+  // History (Diesel records, closed service & repair cases): a clear blue button on the right of the title
+  const historyTo = path === '/app/service' ? '/app/service/history' : path === '/app/fuel' && !fuelHistory ? '/app/fuel?view=history' : null
+  const right = historyTo ? (
+    <Link
+      to={historyTo}
+      className="absolute right-3 top-1/2 flex h-11 w-14 -translate-y-1/2 flex-col items-center justify-center gap-0.5 rounded-xl bg-brand text-white shadow-sm active:bg-brand-dark"
+      aria-label={t('History')}
+    >
+      <IconClock width={20} height={20} />
+      <span className="text-[11px] font-bold leading-none">{t('History')}</span>
+    </Link>
+  ) : null
   const cls = 'absolute left-3 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center text-[28px] leading-none text-slate-700'
   return (
-    <div className="relative flex min-h-[56px] items-center justify-center border-b border-slate-200 bg-white px-14 py-3">
+    <div className={`relative flex min-h-[56px] items-center justify-center border-b border-slate-200 bg-white py-3 ${right ? 'px-[4.5rem]' : 'px-14'}`}>
       {head[1] ? (
         <Link to={head[1]} className={cls} aria-label={t('Back')}>‹</Link>
       ) : (

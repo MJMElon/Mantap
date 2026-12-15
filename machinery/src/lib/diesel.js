@@ -552,8 +552,11 @@ export async function listTanks(companyId) {
   if (error) return []
   return data || []
 }
-/** The active tanks that give diesel to a location (all active tanks when no location is given). */
-export const tanksFor = (tanks, locationId) => tanks.filter((t) => t.is_active !== false && (!locationId || (t.location_ids || []).includes(locationId)))
+/**
+ * The active tanks that give diesel to a location. None set up for it (or no location known)
+ * means the location has just its one tank: nothing to choose.
+ */
+export const tanksFor = (tanks, locationId) => (locationId ? tanks.filter((t) => t.is_active !== false && (t.location_ids || []).includes(locationId)) : [])
 
 export async function listFuelRecords(companyId) {
   const { data, error } = await supabase

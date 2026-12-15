@@ -89,6 +89,7 @@ button, input, select { font: inherit; }
 .worker-wrap { max-width: 560px; margin: 0 auto; padding: 24px 16px 48px; }
 .worker-wrap .hello { font-size: 13px; color: var(--muted); margin: 0 0 4px; }
 .worker-wrap .name { font-size: 28px; font-weight: 800; margin: 0 0 6px; letter-spacing: -.3px; }
+.worker-wrap .place { font-size: 14px; color: var(--muted); margin: -2px 0 16px; font-weight: 600; }
 .worker-wrap .est { font-size: 13px; color: var(--green); font-weight: 600; margin: 0 0 24px; }
 .worker-wrap .sect { font-size: 12px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; margin: 0 0 10px; }
 .mod-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }

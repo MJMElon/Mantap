@@ -163,8 +163,8 @@ export function MobileHomePage() {
       </header>
       <OfflineBar />
       <main className="worker-wrap">
-        <p className="hello">{t('welcome')}</p>
-        <h1 className="name" id="who">{worker.name}</h1>
+        <h1 className="name" id="who">{t('welcome')}, {worker.name}</h1>
+        {(company?.name || location) && <p className="place">{[company?.name, location].filter(Boolean).join(' • ')}</p>}
         <div className="mod-grid">
           {modules.length === 0 && <div className="empty">{t('no_modules')}</div>}
           {modules.length > 0 && !worker.estates.length && <div className="empty">{t('no_location')}</div>}

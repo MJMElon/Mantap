@@ -69,6 +69,13 @@ function PageHead() {
     : path === '/app/breakdown' ? [type ? t(type) : t('Machinery breakdown'), type ? '/app/breakdown' : null]
     : null
   if (!head) return null
+  // Machine Service & Maintenance: History (closed cases) as a small icon on the right
+  const right =
+    path === '/app/service' ? (
+      <Link to="/app/service/history" className="absolute right-2 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-xl text-slate-700 active:bg-slate-100" aria-label={t('History')} title={t('History')}>
+        <IconClock width={24} height={24} />
+      </Link>
+    ) : null
   const cls = 'absolute left-3 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center text-[28px] leading-none text-slate-700'
   return (
     <div className="relative flex min-h-[56px] items-center justify-center border-b border-slate-200 bg-white px-14 py-3">
@@ -78,6 +85,7 @@ function PageHead() {
         <a href={MANTAP_HOME} className={cls} aria-label={t('Back to Mantap home')}>‹</a>
       )}
       <h1 className="text-center text-[17px] font-extrabold leading-tight text-slate-900">{head[0]}</h1>
+      {right}
     </div>
   )
 }
@@ -457,7 +465,7 @@ function useMyCases() {
 export function WorkerService() {
   const t = useT()
   const navigate = useNavigate()
-  const { w, loaded, open, closed, doneFor, machineById } = useMyCases()
+  const { w, loaded, open, doneFor, machineById } = useMyCases()
   const { current } = w
 
   if (!w.ready) return <Loading />
@@ -472,7 +480,6 @@ export function WorkerService() {
         />
       ) : (
         <>
-          <p className="pt-1 text-base font-semibold text-slate-700">{t('What do you want to record?')}</p>
           <Choice tone="blue" Icon={IconWarning} title={t('Request service & repair')} sub={t('Service when due · repair when the machine has a problem')} onClick={() => navigate('/app/repair/request')} />
           <Choice tone="amber" Icon={IconWrench} title={t('In house service & repair')} sub={t('Done by our own people')} onClick={() => navigate('/app/repair/inhouse')} />
 
@@ -493,20 +500,6 @@ export function WorkerService() {
             )}
           </div>
 
-          <button
-            type="button"
-            onClick={() => navigate('/app/service/history')}
-            className="flex h-14 w-full items-center justify-between gap-3 rounded-2xl border-2 border-slate-200 bg-white px-4 text-left shadow-sm active:border-brand"
-          >
-            <span className="flex items-center gap-3 text-lg font-bold text-slate-900">
-              <IconClock width={24} height={24} className="text-slate-500" />
-              {t('History')}
-            </span>
-            <span className="flex items-center gap-2 text-base text-slate-500">
-              {loaded && t('{n} closed', { n: closed.length })}
-              <span className="text-2xl text-slate-400">›</span>
-            </span>
-          </button>
         </>
       )}
     </div>

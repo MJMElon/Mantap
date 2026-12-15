@@ -539,6 +539,9 @@ export function findMeterWindows(source) {
         for (let k = 0; k < n; k++) wheels.push({ x: (r.x0 + (r.bw * k) / n) / scale, y: r.y0 / scale, w: r.bw / n / scale, h: r.bh / scale })
       }
       if (wheels.length < 3 || wheels.length > 5) continue
+      // Wheels sit evenly spaced (letters of a name, as on a logo, do not).
+      const steps = wheels.slice(1).map((wh, k) => wh.x + wh.w / 2 - (wheels[k].x + wheels[k].w / 2))
+      if (Math.min(...steps) < Math.max(...steps) * 0.8) continue
       rows.push({ x: x0 / scale, y: y0 / scale, w: bw / scale, h: bh / scale, area: bw * bh, wheels })
     }
   }
@@ -582,6 +585,55 @@ function windowCanvas(source, box, { height = 110 } = {}) {
 }
 
 /**
+ * Each point against the mean of the square round it (`r` px each way): dark
+ * by a clear margin → 0, else 255.
+ */
+function localCut(g, w, h, r) {
+  const I = new Float64Array((w + 1) * (h + 1))
+  for (let y = 0; y < h; y++) {
+    let run = 0
+    for (let x = 0; x < w; x++) {
+      run += g[y * w + x]
+      I[(y + 1) * (w + 1) + x + 1] = I[y * (w + 1) + x + 1] + run
+    }
+  }
+  const o = new Uint8Array(w * h)
+  for (let y = 0; y < h; y++) {
+    const ya = Math.max(0, y - r)
+    const yb = Math.min(h, y + r + 1)
+    for (let x = 0; x < w; x++) {
+      const xa = Math.max(0, x - r)
+      const xb = Math.min(w, x + r + 1)
+      const mean = (I[yb * (w + 1) + xb] - I[ya * (w + 1) + xb] - I[yb * (w + 1) + xa] + I[ya * (w + 1) + xa]) / ((yb - ya) * (xb - xa))
+      o[y * w + x] = g[y * w + x] < mean - 14 ? 0 : 255
+    }
+  }
+  // Scratches and dirt on the glass are thinner than a digit's stroke: worn
+  // away and grown back (an "opening"), they are gone and the digits stay.
+  const k = Math.max(1, Math.round(h * 0.02))
+  return grow(grow(o, w, h, k, 255), w, h, k, 0)
+}
+
+/** Value `v` spread `k` px each way (a square), in a 0/255 picture. */
+function grow(m, w, h, k, v) {
+  const a = new Uint8Array(m)
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      if (m[y * w + x] !== v) continue
+      for (let xx = Math.max(0, x - k); xx <= Math.min(w - 1, x + k); xx++) a[y * w + xx] = v
+    }
+  }
+  const b = new Uint8Array(a)
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      if (a[y * w + x] !== v) continue
+      for (let yy = Math.max(0, y - k); yy <= Math.min(h - 1, y + k); yy++) b[yy * w + x] = v
+    }
+  }
+  return b
+}
+
+/**
  * The number wheels of a window (as made by windowCanvas: dark digits on
  * light), redrawn alone on a clean white line: the frame, the tick marks, the
  * stripes and the model name are left out. Returns { canvas, count } or null
@@ -592,12 +644,22 @@ function digitLine(win, deep = false) {
   const h = win.height
   const ctx = win.getContext('2d', { willReadFrequently: true })
   const d = ctx.getImageData(0, 0, w, h).data
-  const g = new Uint8Array(w * h)
+  let g = new Uint8Array(w * h)
   for (let i = 0, j = 0; i < d.length; i += 4, j++) g[j] = d[i]
   // The cut between digit and background. `deep` cuts a second time inside the
   // dark part, for wheels that are themselves grey (digit < wheel < surround).
-  let t = otsu(g)
-  if (deep) t = otsu(g.filter((v) => v < t))
+  // `deep === 'local'` compares each point with what is round it instead: for
+  // digits behind glass with glare on it, where one cut for the whole window
+  // loses the top or the bottom of the digits.
+  let t
+  if (deep === 'local') {
+    g = localCut(g, w, h, Math.max(4, Math.round(h * 0.12)))
+    t = 128
+  } else {
+    t = otsu(g)
+    if (deep) t = otsu(g.filter((v) => v < t))
+  }
+  const all = []
   const label = new Int32Array(w * h)
   const stack = []
   const blobs = []
@@ -625,6 +687,7 @@ function digitLine(win, deep = false) {
     }
     const bw = x1 - x0 + 1
     const bh = y1 - y0 + 1
+    if (bh >= h * 0.1) all.push({ cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, bh })
     // A digit: tall, not wider than tall, clear of the window's edge.
     if (bh < h * 0.35 || bh > h * 0.92 || bw > bh * 1.1 || bw < bh * 0.12) continue
     if (x0 <= 1 || y0 <= 1 || x1 >= w - 2 || y1 >= h - 2) continue
@@ -636,18 +699,27 @@ function digitLine(win, deep = false) {
   const mh = hs[hs.length >> 1]
   const cs = blobs.map((b) => (b.y0 + b.y1) / 2).sort((a, b) => a - b)
   const mc = cs[cs.length >> 1]
-  const row = blobs.filter((b) => b.bh > mh * 0.75 && b.bh < mh * 1.3 && Math.abs((b.y0 + b.y1) / 2 - mc) < mh * 0.3).sort((a, b) => a.x0 - b.x0)
+  // (Tighter for the local cut, which also finds the edges of the glass.)
+  const [lo, hi] = deep === 'local' ? [0.8, 1.2] : [0.75, 1.3]
+  const row = blobs.filter((b) => b.bh > mh * lo && b.bh < mh * hi && Math.abs((b.y0 + b.y1) / 2 - mc) < mh * 0.3).sort((a, b) => a.x0 - b.x0)
   if (row.length < 3 || row.length > 5) return null
   // One digit per wheel: evenly spaced, and no room for a missing wheel at either end.
   const mids = row.map((b) => (b.x0 + b.x1) / 2)
   const steps = mids.slice(1).map((m, i) => m - mids[i]).sort((a, b) => a - b)
   const pitch = steps[steps.length >> 1]
   if (steps[0] < pitch * 0.7 || steps[steps.length - 1] > pitch * 1.4) return null
-  if (row[0].x0 > pitch * 1.3 || w - row[row.length - 1].x1 > pitch * 1.3) return null
+  // Room at an end (a meter whose plate, model name and unit are inside the
+  // window) is all right when there is nothing digit-sized one step further out.
+  const room = (m) => all.some((b) => !row.some((r) => (r.x0 + r.x1) / 2 === b.cx) && b.bh > mh * 0.5 && Math.abs(b.cx - m) < pitch * 0.45 && Math.abs(b.cy - mc) < mh * 0.5)
+  if (row[0].x0 > pitch * 1.3 && (deep !== 'local' || room(mids[0] - pitch))) return null
+  if (w - row[row.length - 1].x1 > pitch * 1.3 && (deep !== 'local' || room(mids[mids.length - 1] + pitch))) return null
   const gap = Math.round(mh * 0.25)
   const pad = Math.round(mh * 0.5)
+  // For the local cut each digit gets a cell as wide as the widest one, the
+  // way the wheels show them: a plain "1" is not taken for a letter.
+  const cell = deep === 'local' ? Math.max(...row.map((b) => b.bw)) : 0
   const c = document.createElement('canvas')
-  c.width = pad * 2 + row.reduce((n, b) => n + b.bw, 0) + gap * (row.length - 1)
+  c.width = pad * 2 + row.reduce((n, b) => n + Math.max(cell, b.bw), 0) + gap * (row.length - 1)
   c.height = pad * 2 + Math.max(...row.map((b) => b.bh))
   const o = c.getContext('2d')
   o.fillStyle = '#fff'
@@ -655,16 +727,18 @@ function digitLine(win, deep = false) {
   const img = o.getImageData(0, 0, c.width, c.height)
   let x = pad
   for (const b of row) {
+    const shift = Math.round((Math.max(cell, b.bw) - b.bw) / 2)
     for (const p of b.pix) {
-      const px = (p % w) - b.x0 + x
+      const px = (p % w) - b.x0 + x + shift
       const py = Math.floor(p / w) - b.y0 + pad
       const k = (py * c.width + px) * 4
       img.data[k] = img.data[k + 1] = img.data[k + 2] = 0
     }
-    x += b.bw + gap
+    x += Math.max(cell, b.bw) + gap
   }
   o.putImageData(img, 0, 0)
-  return { canvas: c, count: row.length }
+  // Digit height in the window's own pixels, to tell big digits from a small counter.
+  return { canvas: c, count: row.length, tall: mh / h }
 }
 
 // ---- a digit cut off by the window's edge (wheel caught turning) ----------------
@@ -842,12 +916,20 @@ const WINDOW_SIZES = [110, 150]
  * instead of null.
  */
 export async function readMeterWith(source, recognize, { allowZero = false } = {}) {
+  // The tallest digits seen so far (photo px). A row much smaller than that is
+  // another counter on the meter (a running total), not the litres.
+  let tallest = 0
   for (const box of findMeterWindows(source)) {
-    for (const deep of box.wheels ? [false] : [false, true]) {
+    for (const deep of box.wheels ? [false] : [false, true, 'local']) {
       const reads = []
       for (const height of WINDOW_SIZES) {
         const line = box.wheels ? wheelLine(source, box.wheels, height) : digitLine(windowCanvas(source, box, { height }), deep)
         if (!line) break
+        if (line.tall) {
+          const px = line.tall * box.h
+          if (px < tallest * 0.6) break
+          tallest = Math.max(tallest, px)
+        }
         let raw = digitsOf(await recognize(line.canvas))
         if (raw.length !== line.count) break
         // Put the shape-matched digits of turning wheels back in their places.
@@ -1014,7 +1096,7 @@ async function getDigitWorker() {
 }
 
 /** Version of the meter reader, shown small on the phone form so a stale copy of the app can be told apart. */
-export const METER_READER_VERSION = 6
+export const METER_READER_VERSION = 7
 
 /**
  * Reads the litres shown on a meter photo. Returns { litres } (null when unsure) or { litres: null, error }.

@@ -347,16 +347,47 @@ export default function FuelRecordMobile() {
     )
 
   return (
-    <Camera
-      shots={shots}
-      onDrop={dropShot}
-      fails={fails}
-      message={message}
-      checking={checking}
-      onPhoto={takePhoto}
-      onKeepUnchecked={keepUnchecked}
-      onCancel={() => (Object.keys(shots).length ? restart() : navigate('/app'))}
-    />
+    <>
+      <Camera
+        shots={shots}
+        onDrop={dropShot}
+        fails={fails}
+        message={message}
+        checking={checking}
+        onPhoto={takePhoto}
+        onKeepUnchecked={keepUnchecked}
+        onCancel={() => (Object.keys(shots).length ? restart() : navigate('/app'))}
+      />
+      {/* More than one tank at the worker's location: which one, before the meter photos */}
+      {tankChoices.length > 1 && !tankId && (
+        <TankPicker place={locations.find((l) => l.id === (machine?.location_id || loc))?.name} tanks={tankChoices} onPick={setTankId} onBack={() => navigate('/app')} />
+      )}
+    </>
+  )
+}
+
+// The tank pop-up over the camera: one big button per tank.
+function TankPicker({ place, tanks, onPick, onBack }) {
+  const t = useT()
+  return (
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-3 sm:items-center" role="dialog" aria-modal="true" aria-label={t('Which diesel tank?')}>
+      <div className="w-full max-w-md space-y-3 rounded-3xl bg-white p-5 shadow-xl">
+        <div>
+          <p className="text-2xl font-extrabold text-slate-900">{t('Which diesel tank?')}</p>
+          <p className="mt-1 text-base text-slate-600">{place ? t('{place} has more than one tank. Choose the one you are taking diesel from.', { place }) : t('Choose the tank you are taking diesel from.')}</p>
+        </div>
+        <div className="space-y-2">
+          {tanks.map((x) => (
+            <button key={x.id} type="button" onClick={() => onPick(x.id)} className="flex h-16 w-full items-center justify-center rounded-2xl bg-brand px-4 text-xl font-bold text-white active:bg-brand-dark">
+              {x.name}
+            </button>
+          ))}
+        </div>
+        <button type="button" onClick={onBack} className="h-12 w-full rounded-2xl border border-slate-300 bg-white text-base font-semibold text-slate-700">
+          {t('Back')}
+        </button>
+      </div>
+    </div>
   )
 }
 

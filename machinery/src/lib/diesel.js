@@ -545,6 +545,16 @@ export async function paymentDocUrl(path) {
 const FUEL_RECORDS = 'machinery_fuel_records'
 const RECORDS_SQL = { '42P01': 'Database not up to date. Run the SQL migration …fuel_usage_records.sql in Supabase.', PGRST205: 'Database not up to date. Run the SQL migration …fuel_usage_records.sql in Supabase.' }
 
+// Diesel tanks (CMMS 2 → Fuel Manage → System setting; migration 20270219): each
+// with the locations it gives diesel to. [] before the migration.
+export async function listTanks(companyId) {
+  const { data, error } = await supabase.from('machinery_diesel_tanks').select('id, name, location_ids, is_active, sort_order').eq('company_id', companyId).order('sort_order').order('name')
+  if (error) return []
+  return data || []
+}
+/** The active tanks that give diesel to a location (all active tanks when no location is given). */
+export const tanksFor = (tanks, locationId) => tanks.filter((t) => t.is_active !== false && (!locationId || (t.location_ids || []).includes(locationId)))
+
 export async function listFuelRecords(companyId) {
   const { data, error } = await supabase
     .from(FUEL_RECORDS)

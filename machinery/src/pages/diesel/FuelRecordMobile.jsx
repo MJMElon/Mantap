@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useOutletContext, useSearchParams } from 'react-router-dom'
 import { Spinner } from '../../components/ui.jsx'
 import { IconCamera, IconCheck, IconClock } from '../../components/icons.jsx'
-import { listFuelRecords, listVehicles, openRecordPhoto, recordPhotos, removeRecordPhoto, saveFuelRecord, setFuelRecordLitres, signRecordPhotos, uploadRecordPhoto, vehicleLabel } from '../../lib/diesel.js'
+import { listFuelRecords, listTanks, listVehicles, tanksFor, openRecordPhoto, recordPhotos, removeRecordPhoto, saveFuelRecord, setFuelRecordLitres, signRecordPhotos, uploadRecordPhoto, vehicleLabel } from '../../lib/diesel.js'
 import { METER_READER_VERSION, readMeterPhoto } from '../../lib/ocr.js'
 import { machineStatus } from '../../lib/cmms.js'
 import { listLocations } from '../../lib/companies.js'
@@ -61,6 +61,8 @@ export default function FuelRecordMobile() {
   const [busy, setBusy] = useState(false)
   const [saved, setSaved] = useState(null)
   const [locations, setLocations] = useState([])
+  const [tanks, setTanks] = useState([]) // diesel tanks (CMMS 2 → Fuel Manage → System setting)
+  const [tankId, setTankId] = useState('')
   // History is its own address (/app/fuel?view=history), so the History button in the page title bar opens it
   const [params] = useSearchParams()
   const history = params.get('view') === 'history'
@@ -77,7 +79,8 @@ export default function FuelRecordMobile() {
 
   const load = useCallback(async () => {
     try {
-      const [m, r, l] = await Promise.all([listVehicles(company.id), listFuelRecords(company.id).catch(() => []), listLocations(company.id).catch(() => [])])
+      const [m, r, l, tk] = await Promise.all([listVehicles(company.id), listFuelRecords(company.id).catch(() => []), listLocations(company.id).catch(() => []), listTanks(company.id)])
+      setTanks(tk)
       setMachines(m)
       setRecords(r)
       setLocations(l)
@@ -185,8 +188,15 @@ export default function FuelRecordMobile() {
   // ---- submit
   const machine = machineById.get(machineId)
   const overTank = machine?.tank_capacity_l && Number(litres) > Number(machine.tank_capacity_l)
+  // The diesel tank: those of the machine's location (or of the location chosen). One: it is
+  // taken; more: the worker chooses.
+  const tankChoices = useMemo(() => tanksFor(tanks, machine?.location_id || loc), [tanks, machine?.location_id, loc])
+  useEffect(() => {
+    setTankId((v) => (tankChoices.some((x) => x.id === v) ? v : tankChoices.length === 1 ? tankChoices[0].id : ''))
+  }, [tankChoices])
   async function submit() {
     if (!machineId) return setMessage({ tone: 'error', text: t('Choose the machine or vehicle.') })
+    if (tankChoices.length > 0 && !tankId) return setMessage({ tone: 'error', text: t('Choose the diesel tank.') })
     if (!(Number(litres) > 0)) return setMessage({ tone: 'error', text: t('Enter the litres taken.') })
     setBusy(true)
     setMessage(null)
@@ -201,7 +211,9 @@ export default function FuelRecordMobile() {
       litres: Number(litres),
       issued_by: user.fullName || user.email || null,
       qr_photo_path: null, // no machine photo: the machine is chosen from the list
-      remark: notes.length ? notes.join(' · ') : null
+      remark: notes.length ? notes.join(' · ') : null,
+      // only once tanks are set up (before the migration the column is not there)
+      ...(tanks.length ? { tank_id: tankId || null } : {})
     }
     const done = { machine: vehicleLabel(machine), litres: Number(litres), date: today() }
     // No signal: keep it on this phone (photos too); it is sent by itself when the signal is back
@@ -242,6 +254,7 @@ export default function FuelRecordMobile() {
     setFails(0)
     setReview(false)
     setMachineId('')
+    setTankId('')
     setLitres('')
     setMessage(null)
   }
@@ -266,6 +279,7 @@ export default function FuelRecordMobile() {
       <History
         records={records}
         machineById={machineById}
+        tankName={new Map(tanks.map((x) => [x.id, x.name]))}
         loc={loc}
         locations={locations}
         onRefresh={load}
@@ -319,6 +333,9 @@ export default function FuelRecordMobile() {
         litres={litres}
         setLitres={setLitres}
         overTank={overTank ? machine.tank_capacity_l : null}
+        tankChoices={tankChoices}
+        tankId={tankId}
+        setTankId={setTankId}
         message={message}
         busy={busy}
         onRetake={(slot) => {
@@ -501,7 +518,7 @@ function Camera({ shots, onDrop, fails, message, checking, onPhoto, onKeepUnchec
 
 // ---- the record, after the two photos --------------------------------------
 
-function Review({ company, user, shots, machines, locations, loc, pickLocation, machineId, setMachineId, litres, setLitres, overTank, message, busy, onRetake, onSubmit }) {
+function Review({ company, user, shots, machines, locations, loc, pickLocation, machineId, setMachineId, litres, setLitres, overTank, tankChoices, tankId, setTankId, message, busy, onRetake, onSubmit }) {
   const t = useT()
   const [now] = useState(() => new Date())
   const machine = machines.find((m) => m.id === machineId)
@@ -542,6 +559,31 @@ function Review({ company, user, shots, machines, locations, loc, pickLocation, 
         </select>
         {machines.length === 0 && <p className="mt-2 text-sm text-slate-500">{t('No machine in this location.')}</p>}
       </div>
+
+      {/* Which tank the diesel came out of: shown when the location has one, chosen when it has more */}
+      {tankChoices.length > 0 && (
+        <div className={field}>
+          <p className="text-sm font-semibold text-slate-500">{t('Diesel tank')}</p>
+          {tankChoices.length === 1 ? (
+            <p className="mt-1 text-xl font-bold text-slate-900">{tankChoices[0].name}</p>
+          ) : (
+            <div className="mt-2 grid grid-cols-2 gap-2">
+              {tankChoices.map((x) => (
+                <button
+                  key={x.id}
+                  type="button"
+                  onClick={() => setTankId(x.id)}
+                  aria-pressed={tankId === x.id}
+                  className={`min-h-[3.5rem] rounded-xl border-2 px-3 py-2 text-base font-bold ${tankId === x.id ? 'border-brand bg-brand text-white' : 'border-slate-300 bg-white text-slate-800'}`}
+                >
+                  {x.name}
+                </button>
+              ))}
+            </div>
+          )}
+          {tankChoices.length > 1 && !tankId && <p className="mt-2 text-sm font-medium text-amber-700">{t('Tap the tank the diesel came out of.')}</p>}
+        </div>
+      )}
 
       <div className={field}>
         <p className="text-sm font-semibold text-slate-500">{t('Diesel taken (litres)')}</p>
@@ -627,7 +669,7 @@ const monthName = (ym) => new Date(ym + '-01T00:00:00').toLocaleDateString('en-G
 // Every record of the company (of the machines at the location chosen), with
 // filters for the month and the machine. Grouped by day with the day's
 // litres; tap a record for its two photos.
-function History({ records, machineById, loc, locations, onRefresh, mayEdit, onEdited }) {
+function History({ records, machineById, tankName, loc, locations, onRefresh, mayEdit, onEdited }) {
   const t = useT()
   const [month, setMonth] = useState('') // 'YYYY-MM' or '' for every month
   const [machineId, setMachineId] = useState('')
@@ -726,7 +768,7 @@ function History({ records, machineById, loc, locations, onRefresh, mayEdit, onE
           </div>
           <ul className="divide-y divide-slate-100">
             {d.rows.map((r) => (
-              <HistoryRow key={r.id} r={r} machine={machineById.get(r.machine_id)} open={open === r.id} onToggle={() => setOpen(open === r.id ? null : r.id)} canEdit={mayEdit(r)} onEdited={onEdited} />
+              <HistoryRow key={r.id} r={r} machine={machineById.get(r.machine_id)} tank={tankName.get(r.tank_id)} open={open === r.id} onToggle={() => setOpen(open === r.id ? null : r.id)} canEdit={mayEdit(r)} onEdited={onEdited} />
             ))}
           </ul>
         </div>
@@ -741,7 +783,7 @@ function History({ records, machineById, loc, locations, onRefresh, mayEdit, onE
   )
 }
 
-function HistoryRow({ r, machine, open, onToggle, canEdit, onEdited }) {
+function HistoryRow({ r, machine, tank, open, onToggle, canEdit, onEdited }) {
   const t = useT()
   const [editing, setEditing] = useState(false) // the litres being typed, while editing
   const [value, setValue] = useState('')
@@ -791,6 +833,7 @@ function HistoryRow({ r, machine, open, onToggle, canEdit, onEdited }) {
           <span className="block truncate text-sm text-slate-500">
             {time}
             {r.issued_by ? ` · ${r.issued_by}` : ''}
+            {tank ? ` · ${tank}` : ''}
           </span>
         </span>
         <span className="shrink-0 text-lg font-bold tabular-nums text-slate-900">{num(r.litres, 2)} L</span>

@@ -28,8 +28,6 @@ const SLOTS = ['zero', 'after']
 // What each photo is called on screen (zero = the meter at 0000, before filling).
 const NEED = { zero: 'Before', after: 'After' }
 const SHORT = NEED
-// After this many failed tries on one photo, a way round is offered (the worker is never stuck).
-const TRIES = 2
 
 /** The frame on screen as a JPEG file (full camera resolution). */
 async function grab(video) {
@@ -52,7 +50,6 @@ export default function FuelRecordMobile() {
   const [error, setError] = useState('')
   const [shots, setShots] = useState({}) // slot → { file, url, value?, unchecked? }
   const shotsRef = useRef({}) // the same, for callbacks of the live camera
-  const [fails, setFails] = useState(0) // photos in a row that could not be read
   const [message, setMessage] = useState(null) // { tone: 'error' | 'ok', text }
   const [checking, setChecking] = useState(false)
   const [review, setReview] = useState(false)
@@ -135,11 +132,9 @@ export default function FuelRecordMobile() {
       setLitres(next.after?.value != null ? String(next.after.value) : '')
       setReview(true)
     }
-    setFails(0)
     if (navigator.vibrate) navigator.vibrate(80)
   }
-  const fail = (text, unreadable) => {
-    if (unreadable) setFails((n) => n + 1)
+  const fail = (text) => {
     setMessage({ tone: 'error', text })
   }
   // Take a photo out of the set (tap its picture) to take it again.
@@ -164,7 +159,10 @@ export default function FuelRecordMobile() {
       const have = shotsRef.current
       const meter = await readMeterPhoto(file, { allowZero: true })
       const value = meter.litres
-      if (value == null) return fail(t('Could not read the meter — please take it again.'), true)
+      if (value == null) {
+        fail(t('Could not read the meter — please take it again.'))
+        return 'unread' // the camera offers Retake / Proceed to save
+      }
       if (value === 0) {
         setShot('zero', { file, url: URL.createObjectURL(file), value: 0 })
         return setMessage({ tone: 'ok', text: t('✓ Before (meter at 0000)') })
@@ -251,7 +249,6 @@ export default function FuelRecordMobile() {
     Object.values(shotsRef.current).forEach((s) => s?.url && URL.revokeObjectURL(s.url))
     shotsRef.current = {}
     setShots({})
-    setFails(0)
     setReview(false)
     setMachineId('')
     setTankId('')
@@ -351,7 +348,6 @@ export default function FuelRecordMobile() {
       <Camera
         shots={shots}
         onDrop={dropShot}
-        fails={fails}
         message={message}
         checking={checking}
         onPhoto={takePhoto}
@@ -393,12 +389,13 @@ function TankPicker({ place, tanks, onPick, onBack }) {
 
 // ---- camera -----------------------------------------------------------------
 
-function Camera({ shots, onDrop, fails, message, checking, onPhoto, onKeepUnchecked, onCancel }) {
+function Camera({ shots, onDrop, message, checking, onPhoto, onKeepUnchecked, onCancel }) {
   const t = useT()
   const video = useRef(null)
   const fileInput = useRef(null)
   const [live, setLive] = useState(null) // null = starting, true = live camera, false = no camera (photo picker instead)
-  const [lastFile, setLastFile] = useState(null) // the last photo, for "use it anyway"
+  const [unread, setUnread] = useState(null) // a photo whose meter could not be read: Retake or Proceed to save
+  const [pickSlot, setPickSlot] = useState(false) // Proceed to save: Before or After?
 
   // Start the back camera; without it (no permission, old phone) the phone's own camera app is used.
   useEffect(() => {
@@ -430,13 +427,27 @@ function Camera({ shots, onDrop, fails, message, checking, onPhoto, onKeepUnchec
     if (checking) return
     if (!live) return fileInput.current?.click()
     const file = await grab(video.current)
-    setLastFile(file)
-    onPhoto(file)
+    check(file)
   }
   async function picked(file) {
     if (!file) return
-    setLastFile(file)
-    onPhoto(file)
+    check(file)
+  }
+  async function check(file) {
+    setUnread(null)
+    setPickSlot(false)
+    if ((await onPhoto(file)) === 'unread') setUnread(file)
+  }
+  function retake() {
+    setUnread(null)
+    setPickSlot(false)
+    if (!live) fileInput.current?.click()
+  }
+  function keepAs(slot) {
+    const file = unread
+    setUnread(null)
+    setPickSlot(false)
+    onKeepUnchecked(slot, file)
   }
 
   const missing = SLOTS.filter((s) => !shots[s])
@@ -480,18 +491,34 @@ function Camera({ shots, onDrop, fails, message, checking, onPhoto, onKeepUnchec
         <p className={`rounded-2xl p-3 text-center text-lg font-bold ${message.tone === 'ok' ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'}`}>{message.text}</p>
       )}
 
-      {/* A way round after photos that cannot be read: keep the last one as a missing photo */}
-      {fails >= TRIES && lastFile && !checking && missing.length > 0 && (
-        <div className="space-y-2 rounded-2xl border-2 border-dashed border-amber-400 bg-amber-50 p-3">
-          <p className="text-sm font-semibold text-amber-900">{t('Still not read? Keep the last photo as:')}</p>
-          <div className="flex flex-wrap gap-2">
-            {missing.map((s) => (
-              <button key={s} type="button" onClick={() => onKeepUnchecked(s, lastFile)} className="rounded-xl bg-white px-3 py-2 text-base font-semibold text-amber-900 ring-1 ring-amber-300">
-                {t(NEED[s])}
+      {/* The meter could not be read: take it again, or keep this photo as Before or After (marked unchecked) */}
+      {unread && !checking && missing.length > 0 && (
+        <div className="space-y-3 rounded-2xl border-2 border-dashed border-amber-400 bg-amber-50 p-3">
+          {!pickSlot ? (
+            <div className="grid grid-cols-2 gap-2">
+              <button type="button" onClick={retake} className="h-12 rounded-xl bg-white text-base font-bold text-slate-800 ring-1 ring-slate-300">
+                {t('Retake')}
               </button>
-            ))}
-          </div>
-          <p className="text-xs text-amber-800">{t('It is marked unchecked; you type the litres on the next screen.')}</p>
+              <button type="button" onClick={() => setPickSlot(true)} className="h-12 rounded-xl bg-amber-500 text-base font-bold text-white">
+                {t('Proceed to save')}
+              </button>
+            </div>
+          ) : (
+            <>
+              <p className="text-sm font-semibold text-amber-900">{t('Save this photo as:')}</p>
+              <div className="grid grid-cols-2 gap-2">
+                {missing.map((s) => (
+                  <button key={s} type="button" onClick={() => keepAs(s)} className="h-12 rounded-xl bg-white text-base font-bold text-amber-900 ring-1 ring-amber-300">
+                    {t(NEED[s])}
+                  </button>
+                ))}
+                <button type="button" onClick={() => setPickSlot(false)} className="h-12 rounded-xl text-sm font-semibold text-slate-600">
+                  {t('Back')}
+                </button>
+              </div>
+              <p className="text-xs text-amber-800">{t('It is marked unchecked; you type the litres on the next screen.')}</p>
+            </>
+          )}
         </div>
       )}
 

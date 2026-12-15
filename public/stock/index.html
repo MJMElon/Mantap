@@ -1220,7 +1220,7 @@
 <script>
 // APP_BUILD is checked by the auto-refresh guard below.
 // Bump this string whenever code is deployed to force stale cached pages to reload.
-var APP_BUILD = '20261211-135';
+var APP_BUILD = '20261215-136';
 // Mantap: toFixed rounds the binary value, so 1.825 (stored as 1.82499…) became "1.82".
 // Round the decimal value instead (half away from zero): 1.825 → "1.83", 0.125 → "0.13".
 (function () {
@@ -16238,6 +16238,9 @@ function getRainfallPictureBase64() {
     return img.src.startsWith('data:') ? img.src : null;
 }
 
+// Name of the logged-in user, saved on new rainfall records (same as the stock form)
+function _rfUserName() { var s = loadSession(); return (s && (s.name || s.username)) || null; }
+
 function saveRainfallTxn() {
     const date    = document.getElementById('rfDate').value;
     const mm      = parseFloat(document.getElementById('rfMm').value);
@@ -16260,7 +16263,7 @@ function saveRainfallTxn() {
             rainfallTxns[idx]._mtpPhotoSync = true; // Mantap: send the photo (or its removal) at the next sync
         }
     } else {
-        rainfallTxns.push({ id: Date.now(), date, mm, picture: picture || null, createdAt: new Date().toISOString().slice(0, 10), created_at: new Date().toISOString(), _mtpPhotoSync: !!picture });
+        rainfallTxns.push({ id: Date.now(), date, mm, picture: picture || null, user: _rfUserName(), createdAt: new Date().toISOString().slice(0, 10), created_at: new Date().toISOString(), _mtpPhotoSync: !!picture });
     }
     rainfallTxns.sort((a, b) => b.date.localeCompare(a.date));
     const _rfSaveBtn = document.getElementById('rfSaveBtn');
@@ -16570,7 +16573,7 @@ function _doSaveMobileRainfallTxn(picture) {
             if (picture !== undefined) rainfallTxns[idx]._mtpPhotoSync = true; // Mantap: send the photo change at the next sync
         }
     } else {
-        rainfallTxns.push({ id: Date.now(), date: date, mm: mm, picture: picture || null, createdAt: new Date().toISOString().slice(0, 10), _mtpPhotoSync: !!picture });
+        rainfallTxns.push({ id: Date.now(), date: date, mm: mm, picture: picture || null, user: _rfUserName(), createdAt: new Date().toISOString().slice(0, 10), _mtpPhotoSync: !!picture });
     }
     rainfallTxns.sort(function(a, b) { return b.date.localeCompare(a.date); });
 

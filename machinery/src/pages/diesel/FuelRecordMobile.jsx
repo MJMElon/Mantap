@@ -451,6 +451,8 @@ function Camera({ shots, onDrop, message, checking, onPhoto, onKeepUnchecked, on
   }
 
   const missing = SLOTS.filter((s) => !shots[s])
+  // Meter not read: only Retake / Proceed to save (then Sebelum / Selepas) and Cancel are shown
+  const choosing = Boolean(unread) && !checking && missing.length > 0
   return (
     <div className="mx-auto max-w-md space-y-3">
       {/* The camera as it is: nothing to line up with. Kept short so the take-photo button fits on the screen
@@ -492,7 +494,7 @@ function Camera({ shots, onDrop, message, checking, onPhoto, onKeepUnchecked, on
       )}
 
       {/* The meter could not be read: take it again, or keep this photo as Before or After (marked unchecked) */}
-      {unread && !checking && missing.length > 0 && (
+      {choosing && (
         <div className="space-y-3 rounded-2xl border-2 border-dashed border-amber-400 bg-amber-50 p-3">
           {!pickSlot ? (
             <div className="grid grid-cols-2 gap-2">
@@ -512,16 +514,17 @@ function Camera({ shots, onDrop, message, checking, onPhoto, onKeepUnchecked, on
                     {t(NEED[s])}
                   </button>
                 ))}
-                <button type="button" onClick={() => setPickSlot(false)} className="h-12 rounded-xl text-sm font-semibold text-slate-600">
-                  {t('Back')}
-                </button>
               </div>
-              <p className="text-xs text-amber-800">{t('It is marked unchecked; you type the litres on the next screen.')}</p>
             </>
           )}
         </div>
       )}
 
+      {choosing ? (
+        <button type="button" onClick={onCancel} className="h-12 w-full rounded-2xl border border-slate-300 bg-white text-base font-semibold text-slate-700">
+          {t('Cancel')}
+        </button>
+      ) : (
       <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3">
         <button type="button" onClick={onCancel} className="h-12 rounded-2xl border border-slate-300 bg-white text-base font-semibold text-slate-700">
           {Object.keys(shots).length ? t('Start again') : t('Cancel')}
@@ -537,8 +540,10 @@ function Camera({ shots, onDrop, message, checking, onPhoto, onKeepUnchecked, on
         </button>
         <span />
       </div>
+      )}
 
       {/* The two photos, ticked as they are taken (any order); tap one to take it again */}
+      {!choosing && (
       <div className="grid grid-cols-2 gap-2">
         {SLOTS.map((s) => (
           <button
@@ -566,7 +571,8 @@ function Camera({ shots, onDrop, message, checking, onPhoto, onKeepUnchecked, on
           </button>
         ))}
       </div>
-      {Object.keys(shots).length > 0 && <p className="text-center text-xs text-slate-500">{t('Tap a photo to take it again.')}</p>}
+      )}
+      {!choosing && Object.keys(shots).length > 0 && <p className="text-center text-xs text-slate-500">{t('Tap a photo to take it again.')}</p>}
       <p className="text-center text-xs text-slate-400">
         {t('Meter reader')} v{METER_READER_VERSION}
       </p>

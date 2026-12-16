@@ -3,7 +3,7 @@ import { useNavigate, useOutletContext, useSearchParams } from 'react-router-dom
 import { Spinner } from '../../components/ui.jsx'
 import { IconCamera, IconCheck, IconClock } from '../../components/icons.jsx'
 import { listFuelRecords, listTanks, listVehicles, tanksFor, openRecordPhoto, recordPhotos, removeRecordPhoto, saveFuelRecord, setFuelRecordLitres, signRecordPhotos, uploadRecordPhoto, vehicleLabel } from '../../lib/diesel.js'
-import { METER_READER_VERSION, readMeterPhoto } from '../../lib/ocr.js'
+import { METER_READER_VERSION, readMeterPhoto, warmMeterReader } from '../../lib/ocr.js'
 import { machineStatus } from '../../lib/cmms.js'
 import { listLocations } from '../../lib/companies.js'
 import { SITE_LOCATION_EVENT, SITE_LOCATION_KEY } from '../machinery/RepairMobile.jsx'
@@ -46,6 +46,8 @@ export default function FuelRecordMobile() {
   const { user } = useAuth()
   const [machines, setMachines] = useState([])
   const [records, setRecords] = useState([])
+  // Keep the meter reader on this phone while there is a signal (it then works offline too)
+  useEffect(() => warmMeterReader(), [])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [shots, setShots] = useState({}) // slot → { file, url, value?, unchecked? }

@@ -1095,6 +1095,15 @@ async function getDigitWorker() {
   return digitWorker
 }
 
+/** With a signal: load the meter reader now (in the background), so the phone keeps it
+ *  and it still reads the meter later with no signal. */
+export function warmMeterReader() {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return
+  const go = () => getDigitWorker().catch(() => {})
+  if ('requestIdleCallback' in window) window.requestIdleCallback(go, { timeout: 5000 })
+  else setTimeout(go, 2000)
+}
+
 /** Version of the meter reader, shown small on the phone form so a stale copy of the app can be told apart. */
 export const METER_READER_VERSION = 7
 

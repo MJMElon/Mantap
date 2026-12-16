@@ -9,6 +9,20 @@
      not in PORT. It started as a copy of PORT's stock/index.html (Mantap changes
      marked "Mantap:"); data is saved to PORT's tables in the shared database. -->
 <script>
+// Mantap: tidy address bar: /Mantap/stock/index.html?module=rainfall → /Mantap/stock/
+// (which module was opened is kept for this tab, so a reload opens the same one)
+(function () {
+    try {
+        if (window.top !== window) return; // the background sync frame: leave it as it is
+        var u = new URL(location.href), mod = u.searchParams.get('module'), open = u.searchParams.get('open');
+        if (mod) { sessionStorage.setItem('mtp_module', mod); u.searchParams.delete('module'); }
+        if (open) { sessionStorage.setItem('mtp_open', open); u.searchParams.delete('open'); }
+        var p = u.pathname.replace(/\/index\.html$/, '/');
+        if (mod || open || p !== u.pathname) history.replaceState(history.state, '', p + u.search + u.hash);
+    } catch (e) {}
+})();
+</script>
+<script>
 (function () {
     try {
         var s = JSON.parse(localStorage.getItem('opp_auth_session') || 'null');
@@ -12298,11 +12312,12 @@ function bootApp(session) {
         // Operation's two-card hub), so Stock opens the Stock sub-hub and ?module=rainfall
         // the rainfall screen. The parameter stays, so a reload opens the same one.
         try {
-            const _mMod = new URL(window.location.href).searchParams.get('module') === 'rainfall' ? 'rainfall' : 'stock';
+            const _mMod = (new URL(window.location.href).searchParams.get('module') || (window.top === window ? sessionStorage.getItem('mtp_module') : '')) === 'rainfall' ? 'rainfall' : 'stock';
             window._mtpModule = _mMod;
             navToSection(_mMod === 'rainfall' ? 'mobile_rainfall' : 'estate_stock_hub');
             // Mantap daily update (round button on the home page): straight to today's rainfall form
-            if (_mMod === 'rainfall' && new URL(window.location.href).searchParams.get('open') === 'record') showMobileRainfallTab('rekod');
+            if (_mMod === 'rainfall' && sessionStorage.getItem('mtp_open') === 'record') showMobileRainfallTab('rekod');
+            sessionStorage.removeItem('mtp_open'); // once: a reload stays on the rainfall screen
         } catch (_mErr) { console.warn('[Mantap module link]', _mErr); }
         return;
     }

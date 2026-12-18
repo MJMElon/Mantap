@@ -109,6 +109,7 @@ export function MobileLoginPage() {
           <p className="err" id="loginErr">{error}</p>
         </form>
       </main>
+      <footer className="login-foot">Powered by MJM Group · © {new Date().getFullYear()}</footer>
     </div>
   );
 }

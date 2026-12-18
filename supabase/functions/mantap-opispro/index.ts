@@ -15,7 +15,7 @@ import { createRemoteJWKSet } from 'npm:jose@5.9.6';
 import { ApiError, getPortalUser, handler, portalSignIn, serviceClient, USERS_TABLE, WORKER_ROLE } from '../_shared/common.ts';
 import { resolveUser, type PortalRow, type Store } from './link.ts';
 import {
-  b64url, callback, errorUrl, hmacKey, ISSUER_DEFAULT, HANDOFF_SECONDS, sha256b64url, start, type Config,
+  b64url, callback, errorUrl, hmacKey, ISSUER_DEFAULT, HANDOFF_SECONDS, OpisproError, passwordSignIn, sha256b64url, start, type Config,
 } from './flow.ts';
 
 const env = (k: string) => (Deno.env.get(k) ?? '').trim();
@@ -86,6 +86,22 @@ async function createHandoff(email: string): Promise<string> {
 }
 
 const redeem = handler(async (_req, body) => {
+  // Sign-in page: OPIS PRO email + password → a one-time code (as after OPIS PRO's own page)
+  if (body.action === 'password') {
+    const email = String(body.email ?? '').trim().toLowerCase().slice(0, 200);
+    const password = String(body.password ?? '');
+    if (!email.includes('@')) throw new ApiError('err_empty_id', 400);
+    if (!password) throw new ApiError('err_empty_pw', 400);
+    if (!isSetUp()) return { ok: false, code: 'err_opispro_not_set_up' };
+    try {
+      const h = await passwordSignIn(email, password, await config(), { fetch, keys, resolveUser: (id) => resolveUser(id, store), createHandoff });
+      return { ok: true, h };
+    } catch (e) {
+      const fe = e instanceof OpisproError ? e : new OpisproError('err_opispro_failed', 'unexpected: ' + (e instanceof Error ? e.name : 'error'));
+      if (fe.logReason) console.warn(`[mantap-opispro] ${fe.code}: ${fe.logReason}`);
+      return { ok: false, code: fe.code, why: fe.why ?? '', who: fe.why ? fe.email ?? '' : '' };
+    }
+  }
   if (body.action !== 'redeem') throw new ApiError('err_invalid');
   const h = String(body.h ?? '');
   if (!/^[A-Za-z0-9_-]{43}$/.test(h)) throw new ApiError('err_opispro_expired', 400);

@@ -252,3 +252,20 @@ Deno.test('no access: not in User Setting, no web/mobile access, or no Plantatio
   await assertRejects(() => resolveUser(who(), memoryStore([person()], [])), Error, 'err_opispro_no_access');
   await assertRejects(() => resolveUser(who({ email: '' }), memoryStore([person()])), Error, 'err_opispro_no_access');
 });
+
+Deno.test('email + password: signs in with the password grant (ID token, no nonce)', async () => {
+  const { passwordSignIn } = await import('./flow.ts');
+  const f = fake(json({ id_token: await idToken({}) }));
+  const h = await passwordSignIn('aina@example.com', 'pw', cfg, f.deps);
+  assertEquals(h, 'H'.repeat(43));
+  assertEquals(f.tokenCalls[0].get('grant_type'), 'password');
+  assertEquals(f.tokenCalls[0].get('username'), 'aina@example.com');
+  assertEquals(f.handoffs, ['aina@example.com']);
+});
+
+Deno.test('email + password: wrong password, grant not allowed, OPIS PRO down', async () => {
+  const { passwordSignIn } = await import('./flow.ts');
+  await assertRejects(() => passwordSignIn('a@b.com', 'x', cfg, fake(json({ error: 'invalid_grant' }, 400)).deps), Error, 'err_wrong');
+  await assertRejects(() => passwordSignIn('a@b.com', 'x', cfg, fake(json({ error: 'unsupported_grant_type' }, 400)).deps), Error, 'err_opispro_password_off');
+  await assertRejects(() => passwordSignIn('a@b.com', 'x', cfg, fake(json({}, 503)).deps), Error, 'err_opispro_unreachable');
+});

@@ -84,9 +84,20 @@ export function MobileHomePage() {
   // A person's own view: Machinery sign-in for the company shown (the tile waits for it)
   const machCo = worker?.preview ? worker.company_id : undefined;
   const [machReady, setMachReady] = useState<Promise<boolean> | null>(null);
+  // An OPIS PRO account not given Worker CMMS in CMMS 2 User Access: no Machinery card at all.
+  // The last answer is kept on the phone, so the card stays hidden with no signal too.
+  const noWcKey = `mantap.noWorkerCmms.${(me?.email ?? worker?.email ?? '').toLowerCase()}`;
+  const [noWorkerCmms, setNoWorkerCmms] = useState(() => { try { return localStorage.getItem(noWcKey) === '1'; } catch { return false; } });
   useEffect(() => {
     if (!worker?.preview || !me) return;
-    setMachReady(syncPersonMachinery(me.email, machCo));
+    const ready = syncPersonMachinery(me.email, machCo);
+    setMachReady(ready);
+    ready.then((ok) => {
+      const no = !ok && machineryRefusal === 'no_worker_cmms';
+      if (!ok && !no) return; // no signal or another reason: keep the last answer
+      try { if (no) localStorage.setItem(noWcKey, '1'); else localStorage.removeItem(noWcKey); } catch { /* private mode */ }
+      setNoWorkerCmms(no);
+    });
   }, [me, machCo]); // eslint-disable-line react-hooks/exhaustive-deps
   // Machinery opens on the company and location chosen here (not the one it used last)
   async function openMachinery(e: React.MouseEvent<HTMLAnchorElement>, href: string) {
@@ -108,7 +119,7 @@ export function MobileHomePage() {
 
   if (!worker) return <Navigate to="/m" replace />;
 
-  const modules = MODULES.filter((m) => m.allowed(worker));
+  const modules = MODULES.filter((m) => m.allowed(worker) && !(m.id === 'machinery' && worker.preview && noWorkerCmms));
   // Daily update (round button): shown for the modules this person can open
   const has = (id: string) => modules.some((m) => m.id === id);
   // Machinery Status (any breakdown?): the 'Daily Status Update' tick in User Access. An OPIS PRO /

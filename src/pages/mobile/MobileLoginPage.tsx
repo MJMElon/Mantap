@@ -1,14 +1,22 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { getWorker, portalMe, previewWorkerFromAdmin, resumeSession, signIn, signOutAdmin } from '../../lib/auth';
-import { OPISPRO_START_URL } from '../../lib/config';
+import { getWorker, portalMe, previewWorkerFromAdmin, resumeSession, signIn, signInWithOpisproPassword, signOutAdmin } from '../../lib/auth';
+import { OPISPRO_START_URL, SUPER_ADMIN_EMAIL } from '../../lib/config';
 import { isTextKey, textIn, type TextKey } from '../../lib/i18n';
 
 // The sign-in page is always in Bahasa Melayu, with no language switch
 const t = (k: TextKey) => textIn('ms', k);
 const errorText = (e: unknown) => { const code = e instanceof Error ? e.message : ''; return t(isTextKey(code) ? code : 'err_network'); };
+/** Message for an OPIS PRO sign-in problem: the code, why there is no access, and which OPIS PRO email was checked */
+function opisproErrorText(code: string, whyCode: string, who: string): string {
+  const why = 'why_' + whyCode;
+  who = who.slice(0, 200);
+  if (code === 'err_opispro_no_access' && why === 'why_pending_access') return t('opispro_pending') + (who ? ` (${who})` : ''); // first sign-in: waiting for an admin
+  const whyText = code === 'err_opispro_no_access' && isTextKey(why) ? ' ' + t(why) + (who ? ` (${who})` : '') : '';
+  return isTextKey(code) ? t(code) + whyText : '';
+}
 
-/** Mobile sign-in: workers with User ID + password, or Sign in with OPIS PRO. Also shown inside the web portal's Mobile View. */
+/** Mobile sign-in: one form for OPP workers (User ID) and OPIS PRO users (email), both with password. Also shown inside the web portal's Mobile View. */
 export function MobileLoginPage() {
   const navigate = useNavigate();
   const [params] = useSearchParams();
@@ -20,13 +28,7 @@ export function MobileLoginPage() {
   const [busy, setBusy] = useState(false);
   // Back from OPIS PRO with a problem (#/m?sso_error=err_opispro_…)
   const ssoError = params.get('sso_error') ?? '';
-  // OPIS PRO: why there is no access, and which OPIS PRO email was checked
-  const why = 'why_' + (params.get('why') ?? '');
-  const who = (params.get('who') ?? '').slice(0, 200);
-  const whyText = ssoError === 'err_opispro_no_access' && isTextKey(why) ? ' ' + t(why) + (who ? ` (${who})` : '') : '';
-  // First OPIS PRO sign-in (or still no access): registered, waiting for an admin
-  const pending = ssoError === 'err_opispro_no_access' && why === 'why_pending_access';
-  const [error, setError] = useState(params.has('inactive') ? t('err_inactive') : pending ? t('opispro_pending') + (who ? ` (${who})` : '') : isTextKey(ssoError) ? t(ssoError) + whyText : '');
+  const [error, setError] = useState(params.has('inactive') ? t('err_inactive') : opisproErrorText(ssoError, params.get('why') ?? '', params.get('who') ?? ''));
 
   // Show the message once: take it out of the address, so reopening the app later
   // (Safari / the home-screen app reopens the last address) does not show an old error again
@@ -53,6 +55,20 @@ export function MobileLoginPage() {
     setError('');
     setBusy(true);
     try {
+      // An OPIS PRO email (not the Super Admin): checked with OPIS PRO, same button
+      const typed = userId.trim().toLowerCase();
+      if (typed.includes('@') && typed !== SUPER_ADMIN_EMAIL && !isDemo) {
+        if (!password) { setError(t('err_empty_pw')); return; }
+        const r = await signInWithOpisproPassword(typed, password);
+        if (r.ok && r.h) { navigate('/opispro?h=' + encodeURIComponent(r.h), { replace: true }); return; }
+        if (r.code === 'err_opispro_password_off') {
+          // OPIS PRO does not check passwords for MANTAP: finish on OPIS PRO's page, email filled in
+          window.location.href = OPISPRO_START_URL + '?login_hint=' + encodeURIComponent(typed);
+          return;
+        }
+        setError(opisproErrorText(r.code ?? '', r.why ?? '', r.who ?? '') || t('err_opispro_failed'));
+        return;
+      }
       const kind = await signIn(userId, password);
       if (kind === 'admin' && isDemo) {
         await signOutAdmin();
@@ -91,7 +107,6 @@ export function MobileLoginPage() {
             {busy ? t('signing_in') : t('sign_in')}
           </button>
           <p className="err" id="loginErr">{error}</p>
-          {!isDemo && <a className="btn intranet" href={OPISPRO_START_URL}>{t('sign_in_opispro')}</a>}
         </form>
       </main>
     </div>

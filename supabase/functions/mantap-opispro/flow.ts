@@ -32,7 +32,8 @@ export interface Config {
 /** Error codes the app shows (keys in src/lib/i18n.tsx). */
 export type FlowError =
   | 'err_opispro_cancelled' | 'err_opispro_failed' | 'err_opispro_expired'
-  | 'err_opispro_unreachable' | 'err_opispro_not_set_up' | 'err_opispro_no_access';
+  | 'err_opispro_unreachable' | 'err_opispro_not_set_up' | 'err_opispro_no_access'
+  | 'err_opispro_password_off' | 'err_wrong';
 
 /** Why an account has no access (shown to the person with the OPIS PRO email that was checked). */
 export type NoAccessWhy = 'no_email' | 'not_in_user_setting' | 'linked_other' | 'no_access_ticked' | 'no_company' | 'pending_access';
@@ -149,6 +150,8 @@ export async function start(url: URL, cfg: Config, deps: Pick<Deps, 'random' | '
     nonce: p.nonce,
     code_challenge: await sha256b64url(p.verifier),
     code_challenge_method: 'S256',
+    // The email typed on the Mantap sign-in page, filled in on OPIS PRO's page
+    ...(/^[^@\s]{1,100}@[^@\s]{1,100}$/.test(url.searchParams.get('login_hint') ?? '') ? { login_hint: url.searchParams.get('login_hint')! } : {}),
   }).toString();
   return redirect(auth.toString(), setCookie(cfg, await sealCookie(p, cfg.cookieKey), COOKIE_MAX_AGE));
 }
@@ -217,7 +220,7 @@ export async function exchange(code: string, verifier: string, cfg: Config, deps
 }
 
 // ── Step 6: verify the ID token ───────────────────────────────────────
-export async function verifyIdToken(idToken: string, nonce: string, cfg: Config, deps: Pick<Deps, 'keys' | 'now'>): Promise<Identity> {
+export async function verifyIdToken(idToken: string, nonce: string | null, cfg: Config, deps: Pick<Deps, 'keys' | 'now'>): Promise<Identity> {
   let payload: Record<string, unknown>;
   try {
     ({ payload } = await jwtVerify(idToken, deps.keys, {
@@ -234,7 +237,7 @@ export async function verifyIdToken(idToken: string, nonce: string, cfg: Config,
     if (/JWKS_TIMEOUT|ERR_JWKS_NO_MATCHING_KEY_FETCH|TypeError/.test(code)) throw new OpisproError('err_opispro_unreachable', 'id_token keys: ' + code);
     throw new OpisproError('err_opispro_failed', 'id_token rejected: ' + code);
   }
-  if (payload.nonce !== nonce) throw new OpisproError('err_opispro_failed', 'id_token nonce does not match this sign-in');
+  if (nonce !== null && payload.nonce !== nonce) throw new OpisproError('err_opispro_failed', 'id_token nonce does not match this sign-in');
   const sub = String(payload.sub ?? '').trim();
   if (!sub) throw new OpisproError('err_opispro_failed', 'id_token without sub');
   return {
@@ -242,4 +245,55 @@ export async function verifyIdToken(idToken: string, nonce: string, cfg: Config,
     name: typeof payload.name === 'string' ? payload.name.trim().slice(0, 200) : '',
     email: typeof payload.email === 'string' ? payload.email.trim().toLowerCase() : '',
   };
+}
+
+// ── Sign-in page: OPIS PRO email + password typed in Mantap (no redirect) ──
+// OPIS PRO checks them (OAuth password grant for this client). If OPIS PRO does not allow
+// that grant for Mantap, the error is err_opispro_password_off and the app opens OPIS PRO's
+// own sign-in page instead (start, with the email filled in). The password is passed on
+// once, never saved or logged.
+export async function passwordSignIn(email: string, password: string, cfg: Config, deps: Deps): Promise<string> {
+  let res: Response;
+  try {
+    res = await deps.fetch(cfg.issuer + '/oauth/token', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json', 'User-Agent': 'Mantap-SSO/1.0' },
+      body: new URLSearchParams({
+        grant_type: 'password', client_id: cfg.clientId, client_secret: cfg.clientSecret,
+        username: email, password, scope: SCOPE,
+      }).toString(),
+      signal: AbortSignal.timeout(TOKEN_TIMEOUT_MS),
+    });
+  } catch (e) {
+    throw new OpisproError('err_opispro_unreachable', 'password grant: ' + (e instanceof Error ? e.name : 'error'));
+  }
+  const body = await res.json().catch(() => ({})) as { id_token?: unknown; access_token?: unknown; error?: unknown };
+  const err = String(body.error ?? '');
+  if (res.status >= 500) throw new OpisproError('err_opispro_unreachable', `password grant HTTP ${res.status}`);
+  if (err === 'invalid_grant' || err === 'invalid_credentials') throw new OpisproError('err_wrong');
+  if (!res.ok) throw new OpisproError('err_opispro_password_off', `password grant HTTP ${res.status} ${err.slice(0, 40)}`);
+  let id: Identity;
+  if (typeof body.id_token === 'string' && body.id_token) id = await verifyIdToken(body.id_token, null, cfg, deps);
+  else if (typeof body.access_token === 'string' && body.access_token) {
+    // No ID token: ask OPIS PRO who this is
+    let u: Response;
+    try {
+      u = await deps.fetch(cfg.issuer + '/oauth/userinfo', {
+        headers: { Authorization: 'Bearer ' + body.access_token, Accept: 'application/json', 'User-Agent': 'Mantap-SSO/1.0' },
+        signal: AbortSignal.timeout(TOKEN_TIMEOUT_MS),
+      });
+    } catch (e) {
+      throw new OpisproError('err_opispro_unreachable', 'userinfo: ' + (e instanceof Error ? e.name : 'error'));
+    }
+    const info = await u.json().catch(() => ({})) as Record<string, unknown>;
+    const sub = String(info.sub ?? info.id ?? '').trim();
+    if (!u.ok || !sub) throw new OpisproError('err_opispro_failed', `userinfo HTTP ${u.status}`);
+    id = {
+      sub,
+      name: typeof info.name === 'string' ? info.name.trim().slice(0, 200) : '',
+      email: typeof info.email === 'string' ? info.email.trim().toLowerCase() : '',
+    };
+  } else throw new OpisproError('err_opispro_failed', 'password grant: no token');
+  const user = await deps.resolveUser(id);
+  return deps.createHandoff(user.email);
 }

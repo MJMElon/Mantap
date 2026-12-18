@@ -228,6 +228,11 @@ export function safeNext(next: string | null): string {
 }
 
 /** Trades the one-time code from the mantap-opispro callback for this app's session. */
+/** OPIS PRO email + password from the sign-in page: a one-time code to redeem (#/opispro?h=…), or why not */
+export async function signInWithOpisproPassword(email: string, password: string): Promise<{ ok: boolean; h?: string; code?: string; why?: string; who?: string }> {
+  return callFunction(supabase, 'mantap-opispro', { action: 'password', email, password });
+}
+
 export async function signInFromOpispro(h: string): Promise<SsoResult['portal']> {
   return applySso(await callFunction<SsoResult>(supabase, 'mantap-opispro', { action: 'redeem', h }));
 }

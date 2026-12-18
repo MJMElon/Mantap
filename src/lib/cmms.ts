@@ -66,6 +66,7 @@ async function syncWorkerMachineryNow(workerId: number): Promise<boolean> {
 // company chosen here and the Machinery items ticked for them in User Access.
 /** Signs this person in to Machinery for this company. true = Machinery can be used. */
 export async function syncPersonMachinery(email: string, companyId: string | undefined): Promise<boolean> {
+  machineryRefusal = '';
   const { data } = await adminSupabase.auth.getSession();
   const token = data.session?.access_token;
   if (!token) return false;
@@ -81,9 +82,10 @@ export async function syncPersonMachinery(email: string, companyId: string | und
       headers: { 'content-type': 'application/json', apikey: CMMS_ANON, authorization: `Bearer ${CMMS_ANON}` },
       body: JSON.stringify({ token, company_id: companyId ?? '', session: true }),
     });
-    const r = (await res.json().catch(() => ({}))) as { access?: boolean; token_hash?: string };
+    const r = (await res.json().catch(() => ({}))) as { access?: boolean; token_hash?: string; reason?: string };
     if (!res.ok) return !!cur.session && phoneLogin; // not reachable now: keep what is there
-    if (!r.access) { if (cur.session) await db.auth.signOut({ scope: 'local' }).catch(() => {}); return false; }
+    // 'no_worker_cmms': an OPIS PRO account not given Worker CMMS in CMMS 2 User Access
+    if (!r.access) { machineryRefusal = r.reason || 'no_access'; if (cur.session) await db.auth.signOut({ scope: 'local' }).catch(() => {}); return false; }
     if (r.token_hash) {
       const { error } = await db.auth.verifyOtp({ token_hash: r.token_hash, type: 'magiclink' });
       if (error) return false;

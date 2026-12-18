@@ -94,7 +94,7 @@ export function MobileHomePage() {
     e.preventDefault();
     if (worker.preview) {
       const ok = await (machReady ?? syncPersonMachinery(worker.email, machCo));
-      if (!ok) { alert(t('mach_not_ready')); return; }
+      if (!ok) { alert(t(machineryRefusal === 'no_worker_cmms' ? 'mach_no_worker_cmms' : 'mach_not_ready')); return; }
     } else {
       // Worker login: signed in to Machinery when the page opened; refused → say why
       let ok = await (machReady ?? syncWorkerMachinery(worker.id));

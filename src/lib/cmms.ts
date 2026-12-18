@@ -134,27 +134,90 @@ export async function cmmsMachinesFor(company: { id: string; name: string } | nu
   return loc ? all.filter((m) => !m.location_id || m.location_id === loc.id) : all;
 }
 
-// The Machinery screens (machinery/ on this same site) keep the company and the site
-// they work in under these keys. Set them to the company and location chosen on the
-// Mantap home page, so Machinery opens on the same ones.
+// The Machinery screens keep the company and the site they work in under these keys.
+// Set them to the company and location chosen on the Mantap home page, so Machinery
+// opens on the same ones. (The old copy on this site reads them; the screens in
+// CMMS 2 are on another site and get them in the link: see machineryUrl.)
 const MACH_COMPANY_KEY = 'portal.company';
 const MACH_LOCATION_KEY = 'mjm-fuel-record-location';
 
-/** Points the Machinery screens at this company (Intranet id or name) and location (name). */
-export async function setMachineryPlace(company: { id: string; name: string } | null, location: string): Promise<void> {
-  if (!company || !(await cmmsSignedIn())) return;
+/** Points the Machinery screens at this company (Intranet id or name) and location (name).
+ *  Returns the CMMS 2 ids found (null = not known now). */
+export async function setMachineryPlace(company: { id: string; name: string } | null, location: string): Promise<{ companyId: string; locationId: string } | null> {
+  if (!company || !(await cmmsSignedIn())) return null;
   try {
     const db = cmms();
     type Co = { id: string; code: string | null; name: string | null; short_name: string | null; intranet_id: string | null };
     const { data: cosRaw } = await db.from('machinery_companies').select('id, code, name, short_name, intranet_id');
     const cos = (cosRaw ?? []) as unknown as Co[];
     const co = cos.find((c) => key(c.intranet_id) === key(company.id)) || cos.find((c) => [c.name, c.short_name, c.code].map(key).includes(key(company.name)));
-    if (!co) return;
+    if (!co) return null;
     localStorage.setItem(MACH_COMPANY_KEY, co.id);
     const { data: locsRaw } = await db.from('machinery_company_locations').select('id, name, short_name').eq('company_id', co.id);
     const locs = (locsRaw ?? []) as unknown as { id: string; name: string | null; short_name: string | null }[];
     const loc = location ? locs.find((l) => [l.name, l.short_name].map(key).includes(key(location))) : undefined;
     if (loc) localStorage.setItem(MACH_LOCATION_KEY, loc.id);
     else localStorage.removeItem(MACH_LOCATION_KEY); // the last site was of another company: choose again there
-  } catch { /* Machinery keeps what it had */ }
+    return { companyId: co.id, locationId: loc?.id ?? '' };
+  } catch { return null; /* Machinery keeps what it had */ }
+}
+
+// ── Machinery lives in CMMS 2 (Worker CMMS); Mantap links to it ──────
+// The screens are at another site (mjmelon.github.io), so this site's Machinery
+// sign-in is not seen there. The link carries a one-time sign-in token of CMMS 2
+// (mantap-login again), a code for who this is, and the company / location /
+// language chosen here; CMMS 2 takes them off the address when it opens.
+// `from=mantap`: CMMS 2 → Worker CMMS setting says which modules Mantap may open.
+const WORKER_CMMS_URL = 'https://mjmelon.github.io/MJM-Machinery-Portal/worker/?from=mantap';
+
+async function shortHash(text: string): Promise<string> {
+  try {
+    const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+    return [...new Uint8Array(buf)].slice(0, 10).map((b) => b.toString(16).padStart(2, '0')).join('');
+  } catch { return String(text.length); }
+}
+
+/** A one-time CMMS 2 sign-in token for this person ('' = not now: no signal, or refused). */
+async function machineryToken(body: Record<string, unknown>, portToken: string | undefined): Promise<string> {
+  if (!portToken || navigator.onLine === false) return '';
+  try {
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), 7000);
+    const res = await fetch(`${CMMS_URL}/functions/v1/mantap-login`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', apikey: CMMS_ANON, authorization: `Bearer ${CMMS_ANON}` },
+      body: JSON.stringify({ ...body, token: portToken, session: true }),
+      signal: ctl.signal,
+    });
+    clearTimeout(timer);
+    const r = (await res.json().catch(() => ({}))) as { access?: boolean; token_hash?: string };
+    return res.ok && r.access && r.token_hash ? r.token_hash : '';
+  } catch { return ''; }
+}
+
+/** The address of a Machinery screen in CMMS 2 ('/app', '/app/breakdown') for this person, company and location.
+ *  who: a worker login { workerId }, or a person as themselves { email, companyId }. */
+export async function machineryUrl(
+  path: string,
+  who: { workerId: number } | { email: string; companyId?: string },
+  company: { id: string; name: string } | null,
+  location: string,
+  lang: string,
+): Promise<string> {
+  const q = new URLSearchParams();
+  let token = '';
+  if ('workerId' in who) {
+    q.set('mu', 'w' + who.workerId);
+    const { data } = await supabase.auth.getSession();
+    token = await machineryToken({}, data.session?.access_token);
+  } else {
+    q.set('mu', 'p' + (await shortHash(who.email.toLowerCase() + '|' + (who.companyId ?? ''))));
+    const { data } = await adminSupabase.auth.getSession();
+    token = await machineryToken({ company_id: who.companyId ?? '' }, data.session?.access_token);
+  }
+  if (token) q.set('mt', token);
+  const place = await setMachineryPlace(company, location);
+  if (place) { q.set('co', place.companyId); q.set('loc', place.locationId); }
+  q.set('lang', lang === 'en' ? 'en' : 'ms');
+  return `${WORKER_CMMS_URL}#${path}?${q.toString()}`;
 }

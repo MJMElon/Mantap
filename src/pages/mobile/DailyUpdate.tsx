@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useI18n } from '../../lib/i18n';
 import { isNoSignal, keepRainLocally, queueRain, queueStatus, sendRain, sendStatus } from '../../lib/mantapOffline';
-import { cmmsMachinesFor, type CmmsMachine } from '../../lib/cmms';
+import { cmmsMachinesFor, machineryUrl, type CmmsMachine } from '../../lib/cmms';
 import type { WorkerSession } from '../../lib/types';
 import { KIND_ORDER, MachineIcon, machineKind, type MachineKind } from './MachineIcon';
 
@@ -175,7 +175,7 @@ function RainForm({ worker, company, location, onDone }: { worker: WorkerSession
 /** Machinery Status: Any machine breakdown? No → today is recorded as ok. Yes → pick the
  *  kind of machine, then the machine, then Update records the breakdown. */
 function MachineryStatus({ worker, company, location, onDone }: { worker: WorkerSession; company: { id: string; name: string } | null; location: string; onDone: (msg: string) => void }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const [answer, setAnswer] = useState<'yes' | 'no' | null>(null);
   const [machines, setMachines] = useState<CmmsMachine[] | null | undefined>(undefined); // undefined = not asked yet, null = no CMMS sign-in
   const [type, setType] = useState<MachineKind | ''>('');
@@ -215,7 +215,13 @@ function MachineryStatus({ worker, company, location, onDone }: { worker: Worker
     }
     setBusy(false);
   }
-  const base = import.meta.env.BASE_URL;
+  // Machinery is in CMMS 2 (another site): the link carries the sign-in, company, location and language
+  const breakdownHref = 'https://mjmelon.github.io/MJM-Machinery-Portal/worker/?from=mantap#/app/breakdown';
+  async function openMachinery(e: React.MouseEvent<HTMLAnchorElement>) {
+    e.preventDefault();
+    const who = worker.preview ? { email: worker.email, companyId: worker.company_id } : { workerId: worker.id };
+    window.location.href = await machineryUrl('/app/breakdown', who, company, location, lang).catch(() => breakdownHref);
+  }
   return (
     <div className="fform">
       <p className="fform-loc">{location || worker.estate}</p>
@@ -226,7 +232,7 @@ function MachineryStatus({ worker, company, location, onDone }: { worker: Worker
       </div>
       {answer === 'yes' && machines === undefined && <p className="muted small">…</p>}
       {answer === 'yes' && machines === null && (
-        <p className="muted small">{t('cmms_signin_needed')} <a href={`${base}machinery/index.html#/app/breakdown`}>{t('open_machinery')}</a></p>
+        <p className="muted small">{t('cmms_signin_needed')} <a href={breakdownHref} onClick={openMachinery}>{t('open_machinery')}</a></p>
       )}
       {answer === 'yes' && machines && !machines.length && <p className="muted small">{t('no_machine_here')}</p>}
       {answer === 'yes' && machines && machines.length > 0 && !type && (

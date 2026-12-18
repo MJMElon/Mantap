@@ -4,7 +4,7 @@ import { LangToggle } from '../../components/LangToggle';
 import { ensureDevice, forgetDevice, getWorker, portalMeOrDenied, portCompany, previewWorkerFromAdmin, pickWorkerCompany, refreshWorker, resumeSession, setPortCompany, signOutAdmin, signOutWorker, updateWorker, type PortalMe } from '../../lib/auth';
 import { useI18n } from '../../lib/i18n';
 import { MACHINERY_SECTIONS, MODULES, machineryOn } from '../../lib/modules';
-import { machineryRefusal, setMachineryPlace, syncPersonMachinery, syncWorkerMachinery } from '../../lib/cmms';
+import { machineryRefusal, machineryUrl, syncPersonMachinery, syncWorkerMachinery } from '../../lib/cmms';
 import { DailyUpdate } from './DailyUpdate';
 import { OfflineBar } from './OfflineBar';
 import { SyncButton } from './SyncButton';
@@ -101,8 +101,9 @@ export function MobileHomePage() {
       if (!ok && machineryRefusal === 'offline') ok = await syncWorkerMachinery(worker.id); // try once more
       if (!ok) { alert(t(machineryRefusal === 'no_company' ? 'mach_no_company' : machineryRefusal === 'offline' ? 'mach_offline' : 'mach_not_ready')); return; }
     }
-    await setMachineryPlace(company, location);
-    window.location.href = href;
+    // Machinery is in CMMS 2 (another site): the link carries the sign-in, company, location and language
+    const who = worker.preview ? { email: worker.email, companyId: machCo } : { workerId: worker.id };
+    window.location.href = await machineryUrl('/app', who, company, location, lang).catch(() => href);
   }
 
   if (!worker) return <Navigate to="/m" replace />;

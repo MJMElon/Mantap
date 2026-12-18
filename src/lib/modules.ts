@@ -67,8 +67,10 @@ export const MODULES: PortalModule[] = [
     color: '#b45309',
     name: { en: 'Machinery', ms: 'Jentera' },
     desc: { en: 'Diesel record, repair and service requests', ms: 'Rekod diesel, baiki dan servis mesin' },
-    // Worker CMMS phone screens (machinery/ in this repo); data and sign-in are CMMS 2's.
-    href: `${import.meta.env.BASE_URL}machinery/index.html#/app`,
+    // Worker CMMS phone screens: they live in CMMS 2 and Mantap links to them. This address is
+    // only what a long-press shows; a tap opens the full link (sign-in, company, location, language:
+    // machineryUrl in lib/cmms.ts).
+    href: 'https://mjmelon.github.io/MJM-Machinery-Portal/worker/?from=mantap#/app',
     // Intranet people (they sign in to CMMS 2 through the Intranet); worker logins with Diesel Record or
     // Maintenance Request turned on in MANTAP User Setting (signed in to CMMS 2 by mantap-login).
     // An Intranet person's mobile view: everything unless their Machinery switches were set in User Setting.

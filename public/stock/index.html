@@ -16780,6 +16780,25 @@ function renderEstateBakiStok() {
     }
 }
 
+/** Mantap phone Transaksi cards: the record's photos as small thumbnails (tap = full view). */
+function _mtpCardPhotos(t) {
+    var ph = _mtpRecordPhotos(t);
+    if (!ph.length) return '';
+    var MAX = 4, shown = ph.slice(0, MAX);
+    var esc = function(u) { return String(u).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;'); };
+    return '<div style="display:flex;gap:6px;margin-bottom:10px;">' + shown.map(function(u, i) {
+        var more = (i === MAX - 1 && ph.length > MAX) ? ph.length - MAX : 0;
+        return '<button type="button" onclick="_mtpCardPhotoOpen(\'' + String(t.id).replace(/[^0-9A-Za-z_-]/g, '') + '\',' + i + ')" style="position:relative;width:56px;height:56px;padding:0;border:1px solid #D1FAE5;border-radius:8px;overflow:hidden;background:#F1F5F9;cursor:pointer;flex:none;-webkit-tap-highlight-color:transparent;">' +
+            '<img src="' + esc(u) + '" alt="" loading="lazy" style="width:100%;height:100%;object-fit:cover;display:block;" />' +
+            (more ? '<span style="position:absolute;inset:0;background:rgba(15,23,42,.55);color:#fff;font-size:14px;font-weight:700;display:flex;align-items:center;justify-content:center;font-family:Inter,sans-serif;">+' + more + '</span>' : '') +
+        '</button>';
+    }).join('') + '</div>';
+}
+function _mtpCardPhotoOpen(id, i) {
+    var txn = (typeof transactions !== 'undefined' ? transactions : []).find(function(t) { return String(t.id) === String(id); });
+    if (txn) _mtpViewPhotos(_mtpRecordPhotos(txn), i);
+}
+
 function renderEstateTransaksi() {
     var cat  = activeMobileCategory;
     var list = document.getElementById('estateTransaksiList');
@@ -16825,6 +16844,7 @@ function renderEstateTransaksi() {
                 '<div style="font-size:13px;font-weight:600;color:#374151;font-family:Inter,sans-serif;">' + _dispQty + ' ' + _dispUnit + '</div>' +
             '</div>' +
             (_locStr ? '<div style="font-size:12px;color:#64748B;font-family:Inter,sans-serif;margin-bottom:10px;">📍 ' + _locStr + '</div>' : '') +
+            _mtpCardPhotos(t) +
             '<div style="display:flex;gap:8px;border-top:1px solid #F1F5F9;padding-top:10px;">' +
                 '<button onclick="mobileEditEstateTransaksi(' + t.id + ')" style="flex:1;padding:7px 0;border-radius:8px;border:1.5px solid #3B82F6;background:#EFF6FF;color:#1D4ED8;font-size:12px;font-weight:700;cursor:pointer;font-family:Inter,sans-serif;-webkit-tap-highlight-color:transparent;">' + (_dET2.btn_edit || '✏️ Sunting') + '</button>' +
                 '<button onclick="mobileDeleteEstateTransaksi(' + t.id + ')" style="flex:1;padding:7px 0;border-radius:8px;border:1.5px solid #EF4444;background:#FEF2F2;color:#DC2626;font-size:12px;font-weight:700;cursor:pointer;font-family:Inter,sans-serif;-webkit-tap-highlight-color:transparent;">' + (_dET2.btn_delete || '🗑️ Padam') + '</button>' +
@@ -17969,6 +17989,7 @@ function renderToolsCatTransaksi() {
                 '<div style="font-size:13px;font-weight:600;color:#374151;font-family:Inter,sans-serif;">' + qty + ' ' + unit + '</div>' +
             '</div>' +
             (_worker ? '<div style="font-size:12px;color:#64748B;font-family:Inter,sans-serif;margin-bottom:10px;">👤 ' + _worker + '</div>' : '') +
+            _mtpCardPhotos(t) +
             '<div style="display:flex;gap:8px;border-top:1px solid #F1F5F9;padding-top:10px;">' +
                 '<button onclick="mobileEditToolsTxn(' + t.id + ')" style="flex:1;padding:7px 0;border-radius:8px;border:1.5px solid #3B82F6;background:#EFF6FF;color:#1D4ED8;font-size:12px;font-weight:700;cursor:pointer;font-family:Inter,sans-serif;-webkit-tap-highlight-color:transparent;">' + (_dTT2.btn_edit || '&#9999;&#65039; Sunting') + '</button>' +
                 '<button onclick="mobileDeleteToolsTxnMobile(' + t.id + ')" style="flex:1;padding:7px 0;border-radius:8px;border:1.5px solid #EF4444;background:#FEF2F2;color:#DC2626;font-size:12px;font-weight:700;cursor:pointer;font-family:Inter,sans-serif;-webkit-tap-highlight-color:transparent;">' + (_dTT2.btn_delete || '&#128465;&#65039; Padam') + '</button>' +

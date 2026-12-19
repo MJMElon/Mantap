@@ -96,6 +96,33 @@ export async function syncPersonMachinery(email: string, companyId: string | und
   }
 }
 
+// ── CMMS 2 → Worker CMMS → System setting, the Mantap row ─────────────
+// Which Worker CMMS modules CMMS 2 opens for Mantap (fuel / service / breakdown;
+// none when the row is off). The Machinery card opens Worker CMMS's start screen,
+// which shows Diesel (fuel) and Service only: with neither open for Mantap there
+// is nothing behind the card, so Mantap does not show it. The last answer is
+// kept on the phone (no signal: as it was). null: no answer yet, hides nothing.
+const MODS_KEY = 'mantap.cmmsModules';
+export function keptMantapModules(): string[] | null {
+  try { const v = JSON.parse(localStorage.getItem(MODS_KEY) || 'null'); return Array.isArray(v) ? v : null; } catch { return null; }
+}
+/** Asks CMMS 2 (needs the CMMS 2 sign-in). Keeps and returns the answer; null when not answered. */
+export async function loadMantapModules(): Promise<string[] | null> {
+  try {
+    if (!(await cmmsSignedIn())) return keptMantapModules();
+    const { data, error } = await cmms().from('machinery_worker_systems').select('modules, is_active').eq('key', 'mantap').maybeSingle();
+    if (error) return keptMantapModules(); // no table yet, or no signal: as it was
+    const row = data as { modules?: string[] | null; is_active?: boolean | null } | null;
+    const mods = !row ? null : row.is_active === false ? [] : (row.modules ?? []);
+    try { localStorage.setItem(MODS_KEY, JSON.stringify(mods)); } catch { /* private mode */ }
+    return mods;
+  } catch {
+    return keptMantapModules();
+  }
+}
+/** Is anything behind the Machinery card for Mantap? */
+export const machineryCardOpen = (mods: string[] | null) => !mods || mods.includes('fuel') || mods.includes('service');
+
 /** Signs a worker login out of Machinery (never an Intranet person's own CMMS 2 sign-in). */
 export async function signOutWorkerMachinery() {
   try {
@@ -222,4 +249,35 @@ export async function machineryUrl(
   if (place) { q.set('co', place.companyId); q.set('loc', place.locationId); }
   q.set('lang', lang === 'en' ? 'en' : 'ms');
   return `${WORKER_CMMS_URL}#${path}?${q.toString()}`;
+}
+
+// A tap on the Machinery card must open it at once, not wait for CMMS 2. So the
+// address (with its one-time sign-in) is made AHEAD of the tap, while the home page
+// shows: prepareMachineryUrl. The tap takes it (takeMachineryUrl): at once when it is
+// ready, else the promise. A sign-in is single-use and only the newest works, so the
+// address is used once and a new one is made after; one older than 4 minutes is not trusted.
+const URL_FRESH_MS = 4 * 60 * 1000;
+let preparedUrl: { key: string; at: number; promise: Promise<string>; value?: string } | null = null;
+type MachArgs = Parameters<typeof machineryUrl>;
+const argsKey = (a: MachArgs) => JSON.stringify(a);
+
+export function prepareMachineryUrl(...a: MachArgs): void {
+  const key = argsKey(a);
+  if (preparedUrl && preparedUrl.key === key && Date.now() - preparedUrl.at < URL_FRESH_MS) return;
+  const p: { key: string; at: number; promise: Promise<string>; value?: string } = { key, at: Date.now(), promise: Promise.resolve('') };
+  p.promise = machineryUrl(...a).then((u) => { p.value = u; return u; });
+  p.promise.catch(() => { if (preparedUrl === p) preparedUrl = null; });
+  preparedUrl = p;
+}
+
+/** The address for a tap: a string when it was ready (open now), else a promise. Used once. */
+export function takeMachineryUrl(...a: MachArgs): string | Promise<string> {
+  const key = argsKey(a);
+  const p = preparedUrl;
+  preparedUrl = null;
+  if (p && p.key === key && Date.now() - p.at < URL_FRESH_MS) {
+    if (p.value && p.value.includes('mt=')) return p.value; // ready, signed in: no waiting
+    if (p.value === undefined) return p.promise;
+  }
+  return machineryUrl(...a);
 }

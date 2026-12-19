@@ -1,10 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { LangToggle } from '../../components/LangToggle';
 import { ensureDevice, forgetDevice, getWorker, portalMeOrDenied, portCompany, previewWorkerFromAdmin, pickWorkerCompany, refreshWorker, resumeSession, setPortCompany, signOutAdmin, signOutWorker, updateWorker, type PortalMe } from '../../lib/auth';
 import { useI18n } from '../../lib/i18n';
 import { MACHINERY_SECTIONS, MODULES, machineryOn } from '../../lib/modules';
-import { machineryRefusal, machineryUrl, syncPersonMachinery, syncWorkerMachinery } from '../../lib/cmms';
+import { keptMantapModules, loadMantapModules, machineryCardOpen, machineryRefusal, prepareMachineryUrl, syncPersonMachinery, takeMachineryUrl, syncWorkerMachinery } from '../../lib/cmms';
 import { DailyUpdate } from './DailyUpdate';
 import { OfflineBar } from './OfflineBar';
 import { SyncButton } from './SyncButton';
@@ -99,10 +99,40 @@ export function MobileHomePage() {
       setNoWorkerCmms(no);
     });
   }, [me, machCo]); // eslint-disable-line react-hooks/exhaustive-deps
+  // CMMS 2 → Worker CMMS → System setting: with Diesel and Service both closed for Mantap
+  // (or the Mantap row off) there is nothing behind the Machinery card, so it is not shown.
+  const [cmmsMods, setCmmsMods] = useState<string[] | null>(() => keptMantapModules());
+  useEffect(() => {
+    if (!machReady) return;
+    let live = true;
+    machReady.then(() => loadMantapModules()).then((m) => { if (live) setCmmsMods(m); }).catch(() => {});
+    return () => { live = false; };
+  }, [machReady]);
+  // The Machinery address is made ahead of the tap, once this person is signed in to
+  // CMMS 2 (machReady), so the card opens at once (lib/cmms.ts prepareMachineryUrl).
+  const machWho = worker ? (worker.preview ? { email: worker.email, companyId: machCo } : { workerId: worker.id }) : null;
+  const machWhoKey = JSON.stringify(machWho);
+  useEffect(() => {
+    if (!machReady || !machWho) return;
+    let live = true;
+    const { company, location } = placeOf(worker!);
+    machReady.then((ok) => { if (live && ok) prepareMachineryUrl('/app', machWho, company, location, lang); }).catch(() => {});
+    return () => { live = false; };
+  }, [machReady, machWhoKey, worker?.company_id, worker?.company_name, worker?.estate, lang]); // eslint-disable-line react-hooks/exhaustive-deps
+  // A tap answers at once (the card says it is opening) and a second tap does nothing
+  const [opening, setOpening] = useState(false);
+  const openingRef = useRef(false);
   // Machinery opens on the company and location chosen here (not the one it used last)
   async function openMachinery(e: React.MouseEvent<HTMLAnchorElement>, href: string) {
     if (!worker) return;
     e.preventDefault();
+    if (openingRef.current) return;
+    openingRef.current = true;
+    setOpening(true);
+    try { await openMachineryNow(href); } finally { openingRef.current = false; setOpening(false); }
+  }
+  async function openMachineryNow(href: string) {
+    if (!worker) return;
     if (worker.preview) {
       const ok = await (machReady ?? syncPersonMachinery(worker.email, machCo));
       if (!ok) { alert(t(machineryRefusal === 'no_worker_cmms' ? 'mach_no_worker_cmms' : 'mach_not_ready')); return; }
@@ -114,27 +144,27 @@ export function MobileHomePage() {
     }
     // Machinery is in CMMS 2 (another site): the link carries the sign-in, company, location and language
     const who = worker.preview ? { email: worker.email, companyId: machCo } : { workerId: worker.id };
-    window.location.href = await machineryUrl('/app', who, company, location, lang).catch(() => href);
+    const ready = takeMachineryUrl('/app', who, company, location, lang);
+    window.location.href = typeof ready === 'string' ? ready : await ready.catch(() => href);
   }
 
   if (!worker) return <Navigate to="/m" replace />;
 
-  const modules = MODULES.filter((m) => m.allowed(worker) && !(m.id === 'machinery' && worker.preview && noWorkerCmms));
+  const modules = MODULES.filter((m) => m.allowed(worker) && !(m.id === 'machinery' && ((worker.preview && noWorkerCmms) || !machineryCardOpen(cmmsMods))));
   // Daily update (round button): shown for the modules this person can open
   const has = (id: string) => modules.some((m) => m.id === id);
   // Machinery Status (any breakdown?): the 'Daily Status Update' tick in User Access. An OPIS PRO /
   // Intranet person with no Machinery ticks set at all keeps everything (as the Machinery tile).
   const machSet = MACHINERY_SECTIONS.some((s) => s.id in (worker.permissions ?? {}));
   const machineryStatusOn = worker.preview
-    ? has('machinery') && (!machSet || machineryOn(worker.permissions, 'mach_daily'))
+    // (Mantap's own Daily Update: not hidden by CMMS 2 closing the card's Worker CMMS modules)
+    ? MODULES.some((m) => m.id === 'machinery' && m.allowed(worker)) && !noWorkerCmms && (!machSet || machineryOn(worker.permissions, 'mach_daily'))
     : machineryOn(worker.permissions, 'mach_daily');
   // Plantation Operation structure: company first, then that company's locations.
   // The session only holds the chosen company's locations, so nothing is saved under
   // a location of another company.
   const companies = worker.companies ?? [];
-  const company = worker.company_id ? { id: worker.company_id, name: worker.company_name || companies.find((c) => c.id === worker.company_id)?.name || '' } : null;
-  const locations = worker.estates;
-  const location = worker.estate && locations.includes(worker.estate) ? worker.estate : locations[0] || '';
+  const { company, locations, location } = placeOf(worker);
 
   function pickCompany(id: string) {
     const w = pickWorkerCompany(id);
@@ -185,7 +215,7 @@ export function MobileHomePage() {
           {modules.map((m) => (
             <a key={m.id} className="mod" href={m.href} onClick={m.id === 'machinery' ? (e) => openMachinery(e, m.href) : undefined}>
               <span className="mod-icon" style={{ background: `${m.color}1f` }}>{m.icon}</span>
-              <span className="mod-name">{m.name[lang]}</span>
+              <span className="mod-name">{m.id === 'machinery' && opening ? t('loading') : m.name[lang]}</span>
             </a>
           ))}
         </div>
@@ -235,4 +265,13 @@ export function MobileHomePage() {
       )}
     </div>
   );
+}
+
+/** The company and location this home page shows (and Machinery opens on). */
+function placeOf(worker: { company_id?: string | null; company_name?: string | null; companies?: { id: string; name: string }[]; estates: string[]; estate?: string | null }) {
+  const companies = worker.companies ?? [];
+  const company = worker.company_id ? { id: worker.company_id, name: worker.company_name || companies.find((c) => c.id === worker.company_id)?.name || '' } : null;
+  const locations = worker.estates;
+  const location = worker.estate && locations.includes(worker.estate) ? worker.estate : locations[0] || '';
+  return { company, locations, location };
 }

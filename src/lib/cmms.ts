@@ -250,3 +250,34 @@ export async function machineryUrl(
   q.set('lang', lang === 'en' ? 'en' : 'ms');
   return `${WORKER_CMMS_URL}#${path}?${q.toString()}`;
 }
+
+// A tap on the Machinery card must open it at once, not wait for CMMS 2. So the
+// address (with its one-time sign-in) is made AHEAD of the tap, while the home page
+// shows: prepareMachineryUrl. The tap takes it (takeMachineryUrl): at once when it is
+// ready, else the promise. A sign-in is single-use and only the newest works, so the
+// address is used once and a new one is made after; one older than 4 minutes is not trusted.
+const URL_FRESH_MS = 4 * 60 * 1000;
+let preparedUrl: { key: string; at: number; promise: Promise<string>; value?: string } | null = null;
+type MachArgs = Parameters<typeof machineryUrl>;
+const argsKey = (a: MachArgs) => JSON.stringify(a);
+
+export function prepareMachineryUrl(...a: MachArgs): void {
+  const key = argsKey(a);
+  if (preparedUrl && preparedUrl.key === key && Date.now() - preparedUrl.at < URL_FRESH_MS) return;
+  const p: { key: string; at: number; promise: Promise<string>; value?: string } = { key, at: Date.now(), promise: Promise.resolve('') };
+  p.promise = machineryUrl(...a).then((u) => { p.value = u; return u; });
+  p.promise.catch(() => { if (preparedUrl === p) preparedUrl = null; });
+  preparedUrl = p;
+}
+
+/** The address for a tap: a string when it was ready (open now), else a promise. Used once. */
+export function takeMachineryUrl(...a: MachArgs): string | Promise<string> {
+  const key = argsKey(a);
+  const p = preparedUrl;
+  preparedUrl = null;
+  if (p && p.key === key && Date.now() - p.at < URL_FRESH_MS) {
+    if (p.value && p.value.includes('mt=')) return p.value; // ready, signed in: no waiting
+    if (p.value === undefined) return p.promise;
+  }
+  return machineryUrl(...a);
+}

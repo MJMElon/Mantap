@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { LangToggle } from '../../components/LangToggle';
-import { ensureDevice, forgetDevice, getWorker, portalMeOrDenied, portCompany, previewWorkerFromAdmin, pickWorkerCompany, refreshWorker, resumeSession, setPortCompany, signOutAdmin, signOutWorker, updateWorker, type PortalMe } from '../../lib/auth';
+import { endedReason, ensureDevice, forgetDevice, getWorker, portalMeOrDenied, portCompany, previewWorkerFromAdmin, pickWorkerCompany, refreshWorker, resumeSession, setPortCompany, signOutAdmin, signOutWorker, updateWorker, type PortalMe } from '../../lib/auth';
 import { useI18n } from '../../lib/i18n';
 import { MACHINERY_SECTIONS, MODULES, machineryOn } from '../../lib/modules';
 import { keptMantapModules, loadMantapModules, machineryCardOpen, machineryRefusal, prepareMachineryUrl, syncPersonMachinery, takeMachineryUrl, syncWorkerMachinery } from '../../lib/cmms';
@@ -50,7 +50,8 @@ export function MobileHomePage() {
       return;
     }
     refreshWorker().then(async (w) => {
-      if (!w) return navigate('/m?inactive=1', { replace: true });
+      // Signed out: say why (no module open yet → 'registered, ask your admin'; else no longer active)
+      if (!w) return navigate(`/m?inactive=${endedReason === 'err_opp_pending' ? 'pending' : '1'}`, { replace: true });
       setWorker(w);
       ensureDevice();
       // Machinery switches (MANTAP User Setting): sign in to / out of CMMS 2 to match, then redraw

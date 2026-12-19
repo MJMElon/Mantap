@@ -76,7 +76,9 @@ const getDevice = () => { try { return localStorage.getItem(DEVICE_KEY); } catch
 function setDevice(d: string | undefined) { if (d) try { localStorage.setItem(DEVICE_KEY, d); } catch { /* private mode */ } }
 
 /** Codes that mean "this person may no longer be signed in" (anything else: try again later). */
-const ENDED = ['err_session_ended', 'err_inactive', 'err_no_portal_access', 'err_not_worker'];
+const ENDED = ['err_session_ended', 'err_inactive', 'err_no_portal_access', 'err_not_worker', 'err_opp_pending'];
+/** Why the last resume ended the sign-in (one of ENDED; '' = none), for the sign-in page's message. */
+export let endedReason = '';
 
 type ResumeResult = { session: SsoResult['session']; worker: WorkerSession | null; portal?: SsoResult['portal']; device?: string };
 let resuming: Promise<'ok' | 'ended' | 'offline'> | null = null;
@@ -96,7 +98,7 @@ export function resumeSession(): Promise<'ok' | 'ended' | 'offline'> {
       return 'ok' as const;
     } catch (e) {
       const code = e instanceof Error ? e.message : '';
-      if (ENDED.includes(code)) { try { localStorage.removeItem(DEVICE_KEY); } catch { /* */ } return 'ended' as const; }
+      if (ENDED.includes(code)) { endedReason = code; try { localStorage.removeItem(DEVICE_KEY); } catch { /* */ } return 'ended' as const; }
       return 'offline' as const;
     }
   })().finally(() => { resuming = null; }));

@@ -91,6 +91,21 @@ async function loadWorker(email: string): Promise<UserRow> {
   return data as UserRow;
 }
 
+/** Has the admin opened at least one module for this worker (MANTAP → User Access)?
+ *  Same rule as the phone's home page: a Stock item with no setting is on, a Machinery switch with none is off. */
+function hasModule(row: UserRow): boolean {
+  const p = (row.permissions ?? {}) as Record<string, unknown>;
+  return STOCK_ITEMS.some((k) => {
+    const v = p[k];
+    if (v === undefined || v === null || v === '') return !k.startsWith('mach_');
+    return v === 'view' || v === 'edit';
+  });
+}
+/** No module open yet (e.g. a first OPIS+ sign-in, added with every module off): not signed in, told to ask the admin. */
+function assertHasModule(row: UserRow) {
+  if (!hasModule(row)) throw new ApiError('err_opp_pending', 403);
+}
+
 function assertUsable(row: UserRow) {
   if (row.status === 'inactive') throw new ApiError('err_inactive', 403);
   if (roleOf(row) !== WORKER_ROLE) throw new ApiError('err_not_worker', 403);
@@ -143,6 +158,7 @@ Deno.serve(handler(async (req, body) => {
         row = { ...row, estates };
       }
     }
+    assertHasModule(row);
 
     const session = await issueSession(row.email, { opp_user_id: row.id, name: row.name, opp_worker_id: opp.worker_id });
     await serviceClient().from(USERS_TABLE).update({ last_active: new Date().toISOString() }).eq('id', row.id);
@@ -161,6 +177,7 @@ Deno.serve(handler(async (req, body) => {
         await forgetDevice(device);
         throw new ApiError('err_inactive', 403);
       }
+      if (!hasModule(row)) { await forgetDevice(device); throw new ApiError('err_opp_pending', 403); }
       const session = await issueSession(row.email, { opp_user_id: row.id, name: row.name });
       await serviceClient().from(USERS_TABLE).update({ last_active: new Date().toISOString() }).eq('id', row.id);
       return { session, worker: toWorkerSession(row), device };
@@ -203,6 +220,7 @@ Deno.serve(handler(async (req, body) => {
     if (!email) throw new ApiError('err_forbidden', 401);
     const row = await loadWorker(email).catch(() => { throw new ApiError('err_inactive', 403); });
     assertUsable(row);
+    assertHasModule(row);
     // The worker's locations grouped by company (as in Plantation Operation: company, then its
     // locations), so the phone picks a company first and only shows that company's locations.
     // company_id (first company) is kept for older pages and Machinery (CMMS 2 mantap-login).

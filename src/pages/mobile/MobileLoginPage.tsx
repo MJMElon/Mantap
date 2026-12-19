@@ -28,7 +28,7 @@ export function MobileLoginPage() {
   const [busy, setBusy] = useState(false);
   // Back from OPIS PRO with a problem (#/m?sso_error=err_opispro_…)
   const ssoError = params.get('sso_error') ?? '';
-  const [error, setError] = useState(params.has('inactive') ? t('err_inactive') : opisproErrorText(ssoError, params.get('why') ?? '', params.get('who') ?? ''));
+  const [error, setError] = useState(params.has('inactive') ? t(params.get('inactive') === 'pending' ? 'err_opp_pending' : 'err_inactive') : opisproErrorText(ssoError, params.get('why') ?? '', params.get('who') ?? ''));
 
   // Show the message once: take it out of the address, so reopening the app later
   // (Safari / the home-screen app reopens the last address) does not show an old error again

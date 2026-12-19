@@ -271,7 +271,10 @@ function useWorker() {
     pickLocation,
     ready: loaded && perms.loaded,
     canFuel: Boolean(current?.diesel_enabled) && perms.can('fuel_record', 'add'),
-    canService: Boolean(current?.cmms_enabled) && perms.can('work', 'add')
+    canService: Boolean(current?.cmms_enabled) && perms.can('work', 'add'),
+    // View only (MANTAP User Access: View): may open the module to see, not add
+    seeFuel: Boolean(current?.diesel_enabled) && (perms.can('fuel_record', 'add') || perms.can('fuel_record', 'view')),
+    seeService: Boolean(current?.cmms_enabled) && (perms.can('work', 'add') || perms.can('work', 'view'))
   }
 }
 
@@ -287,8 +290,8 @@ export function WorkerHome() {
     <div className="mx-auto max-w-md space-y-4">
       <PendingRequests pending={pending} />
       <div className="grid grid-cols-2 gap-3 pt-2">
-        <ModuleTile tone="green" Icon={IconFuel} title={t('Diesel Usage Record')} disabled={!w.canFuel} note={t('No access')} onClick={() => navigate('/app/fuel')} />
-        <ModuleTile tone="blue" Icon={IconWrench} title={t('Machine Service & Maintenance')} disabled={!w.canService} note={t('No access')} badge={pending.length} onClick={() => navigate('/app/service')} />
+        <ModuleTile tone="green" Icon={IconFuel} title={t('Diesel Usage Record')} disabled={!w.seeFuel} note={t('No access')} onClick={() => navigate('/app/fuel')} />
+        <ModuleTile tone="blue" Icon={IconWrench} title={t('Machine Service & Maintenance')} disabled={!w.seeService} note={t('No access')} badge={pending.length} onClick={() => navigate('/app/service')} />
       </div>
     </div>
   )
@@ -442,13 +445,15 @@ function useMyCases() {
   const [machines, setMachines] = useState([])
   const [mine, setMine] = useState(null)
   const { current, user } = w
+  // View only: the company's requests (they send none of their own)
+  const all = w.ready && !w.canService && w.seeService
 
   const load = useCallback(async () => {
     if (!current || !user) return
-    const [m, c] = await Promise.all([listMachines(current.id).catch(() => []), listMyCases(current.id, user.id, 1000).catch(() => [])])
+    const [m, c] = await Promise.all([listMachines(current.id).catch(() => []), listMyCases(current.id, all ? null : user.id, 1000).catch(() => [])])
     setMachines(m)
     setMine(c)
-  }, [current, user])
+  }, [current, user, all])
   useEffect(() => {
     load()
   }, [load])
@@ -479,7 +484,24 @@ export function WorkerService() {
 
   return (
     <div className="mx-auto max-w-md space-y-4">
-      {!w.canService ? (
+      {!w.canService && w.seeService ? (
+        <div className="rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-200">
+          <p className="mb-1 text-sm font-semibold text-slate-600">{t('Open requests')}</p>
+          {!loaded ? (
+            <div className="flex justify-center py-4 text-brand">
+              <Spinner className="h-6 w-6" />
+            </div>
+          ) : open.length === 0 ? (
+            <p className="py-4 text-center text-sm text-slate-500">{t('No open case.')}</p>
+          ) : (
+            <ul className="divide-y divide-slate-100">
+              {open.map((c) => (
+                <CaseRow key={c.id} c={c} done={doneFor.get(c.id)} machineById={machineById} />
+              ))}
+            </ul>
+          )}
+        </div>
+      ) : !w.canService ? (
         <Notice
           title={t('No access yet')}
           body={t('You cannot send requests for {company} yet. Ask your admin to tick “Send requests from the mobile app” (Maintenance Work Manage) for you.', { company: current.name })}

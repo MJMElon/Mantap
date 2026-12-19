@@ -338,6 +338,7 @@ const MS = {
   'Month': 'Bulan',
   'Service & repair history': 'Sejarah servis & pembaikan',
   'No open case.': 'Tiada kes terbuka.',
+  'Open requests': 'Permohonan terbuka',
   '{n} closed': '{n} ditutup',
   'Closed cases': 'Kes ditutup',
   'No closed case yet.': 'Belum ada kes ditutup.',

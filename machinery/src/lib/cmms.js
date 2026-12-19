@@ -241,7 +241,7 @@ export async function listMyCases(companyId, userId, limit = 20) {
     .from('machinery_cases')
     .select('*')
     .eq('wa_from', `app:${companyId}`)
-    .eq('created_by', userId)
+    .match(userId ? { created_by: userId } : {}) // no user: the company's (View only)
     .order('opened_at', { ascending: false })
     .limit(limit)
   if (error) throw ['42703', 'PGRST204'].includes(error.code) ? new Error(REPAIR_SQL) : friendly(error)

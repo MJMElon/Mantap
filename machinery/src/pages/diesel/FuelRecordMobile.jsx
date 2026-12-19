@@ -73,6 +73,8 @@ export default function FuelRecordMobile() {
   })
 
   const canAdd = access.can('fuel_record', 'add')
+  // View only (MANTAP User Access → Diesel Record: View): the records, no new record
+  const viewOnly = !canAdd && access.can('fuel_record', 'view')
 
   const load = useCallback(async () => {
     try {
@@ -278,7 +280,7 @@ export default function FuelRecordMobile() {
       </div>
     )
 
-  if (history)
+  if (history || viewOnly)
     return (
       <History
         records={records}

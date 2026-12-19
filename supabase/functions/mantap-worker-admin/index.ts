@@ -185,12 +185,13 @@ async function authorize(req: Request, companyId: string | null = null) {
   if (row && row.status !== 'inactive' && (role === 'admin' || role === 'superadmin')) {
     return { email, name: row.name || email, isSuper: role === 'superadmin' };
   }
-  // PORT → User Access: an Admin, or Worker list (Worker Manage) = View / Edit. Set per
+  // PORT → User Access: an Admin, a MANTAP Admin, or Worker list (Worker Manage) = View / Edit. Set per
   // company; a company without its own row uses the person's general access (as in PORT).
   // No company given (e.g. the Mantap mobile view asking who this is): any of their companies.
   if (row && row.status !== 'inactive') {
     const level = (r: string, p: Record<string, unknown> | null | undefined): 'edit' | 'view' | null => {
       if (r === 'admin' || r === 'superadmin') return 'edit';
+      if (p?.mantap_admin === 'edit') return 'edit'; // MANTAP Admin (PORT → User Access)
       const w = p?.workers;
       return w === 'edit' ? 'edit' : w === 'view' ? 'view' : null;
     };

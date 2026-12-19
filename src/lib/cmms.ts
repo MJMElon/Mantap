@@ -96,6 +96,33 @@ export async function syncPersonMachinery(email: string, companyId: string | und
   }
 }
 
+// ── CMMS 2 → Worker CMMS → System setting, the Mantap row ─────────────
+// Which Worker CMMS modules CMMS 2 opens for Mantap (fuel / service / breakdown;
+// none when the row is off). The Machinery card opens Worker CMMS's start screen,
+// which shows Diesel (fuel) and Service only: with neither open for Mantap there
+// is nothing behind the card, so Mantap does not show it. The last answer is
+// kept on the phone (no signal: as it was). null: no answer yet, hides nothing.
+const MODS_KEY = 'mantap.cmmsModules';
+export function keptMantapModules(): string[] | null {
+  try { const v = JSON.parse(localStorage.getItem(MODS_KEY) || 'null'); return Array.isArray(v) ? v : null; } catch { return null; }
+}
+/** Asks CMMS 2 (needs the CMMS 2 sign-in). Keeps and returns the answer; null when not answered. */
+export async function loadMantapModules(): Promise<string[] | null> {
+  try {
+    if (!(await cmmsSignedIn())) return keptMantapModules();
+    const { data, error } = await cmms().from('machinery_worker_systems').select('modules, is_active').eq('key', 'mantap').maybeSingle();
+    if (error) return keptMantapModules(); // no table yet, or no signal: as it was
+    const row = data as { modules?: string[] | null; is_active?: boolean | null } | null;
+    const mods = !row ? null : row.is_active === false ? [] : (row.modules ?? []);
+    try { localStorage.setItem(MODS_KEY, JSON.stringify(mods)); } catch { /* private mode */ }
+    return mods;
+  } catch {
+    return keptMantapModules();
+  }
+}
+/** Is anything behind the Machinery card for Mantap? */
+export const machineryCardOpen = (mods: string[] | null) => !mods || mods.includes('fuel') || mods.includes('service');
+
 /** Signs a worker login out of Machinery (never an Intranet person's own CMMS 2 sign-in). */
 export async function signOutWorkerMachinery() {
   try {

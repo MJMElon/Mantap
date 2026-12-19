@@ -4,7 +4,7 @@ import { LangToggle } from '../../components/LangToggle';
 import { ensureDevice, forgetDevice, getWorker, portalMeOrDenied, portCompany, previewWorkerFromAdmin, pickWorkerCompany, refreshWorker, resumeSession, setPortCompany, signOutAdmin, signOutWorker, updateWorker, type PortalMe } from '../../lib/auth';
 import { useI18n } from '../../lib/i18n';
 import { MACHINERY_SECTIONS, MODULES, machineryOn } from '../../lib/modules';
-import { machineryRefusal, machineryUrl, syncPersonMachinery, syncWorkerMachinery } from '../../lib/cmms';
+import { keptMantapModules, loadMantapModules, machineryCardOpen, machineryRefusal, machineryUrl, syncPersonMachinery, syncWorkerMachinery } from '../../lib/cmms';
 import { DailyUpdate } from './DailyUpdate';
 import { OfflineBar } from './OfflineBar';
 import { SyncButton } from './SyncButton';
@@ -99,6 +99,15 @@ export function MobileHomePage() {
       setNoWorkerCmms(no);
     });
   }, [me, machCo]); // eslint-disable-line react-hooks/exhaustive-deps
+  // CMMS 2 → Worker CMMS → System setting: with Diesel and Service both closed for Mantap
+  // (or the Mantap row off) there is nothing behind the Machinery card, so it is not shown.
+  const [cmmsMods, setCmmsMods] = useState<string[] | null>(() => keptMantapModules());
+  useEffect(() => {
+    if (!machReady) return;
+    let live = true;
+    machReady.then(() => loadMantapModules()).then((m) => { if (live) setCmmsMods(m); }).catch(() => {});
+    return () => { live = false; };
+  }, [machReady]);
   // Machinery opens on the company and location chosen here (not the one it used last)
   async function openMachinery(e: React.MouseEvent<HTMLAnchorElement>, href: string) {
     if (!worker) return;
@@ -119,14 +128,15 @@ export function MobileHomePage() {
 
   if (!worker) return <Navigate to="/m" replace />;
 
-  const modules = MODULES.filter((m) => m.allowed(worker) && !(m.id === 'machinery' && worker.preview && noWorkerCmms));
+  const modules = MODULES.filter((m) => m.allowed(worker) && !(m.id === 'machinery' && ((worker.preview && noWorkerCmms) || !machineryCardOpen(cmmsMods))));
   // Daily update (round button): shown for the modules this person can open
   const has = (id: string) => modules.some((m) => m.id === id);
   // Machinery Status (any breakdown?): the 'Daily Status Update' tick in User Access. An OPIS PRO /
   // Intranet person with no Machinery ticks set at all keeps everything (as the Machinery tile).
   const machSet = MACHINERY_SECTIONS.some((s) => s.id in (worker.permissions ?? {}));
   const machineryStatusOn = worker.preview
-    ? has('machinery') && (!machSet || machineryOn(worker.permissions, 'mach_daily'))
+    // (Mantap's own Daily Update: not hidden by CMMS 2 closing the card's Worker CMMS modules)
+    ? MODULES.some((m) => m.id === 'machinery' && m.allowed(worker)) && !noWorkerCmms && (!machSet || machineryOn(worker.permissions, 'mach_daily'))
     : machineryOn(worker.permissions, 'mach_daily');
   // Plantation Operation structure: company first, then that company's locations.
   // The session only holds the chosen company's locations, so nothing is saved under

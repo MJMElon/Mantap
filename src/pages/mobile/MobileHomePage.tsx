@@ -207,8 +207,9 @@ export function MobileHomePage() {
       <OfflineBar />
       <main className="worker-wrap">
         <h1 className="name" id="who">{t('welcome')}, {worker.name}</h1>
-        {/* The company, and on its right the location (always, also with only one) */}
-        {(company?.name || location) && <p className="place">{[company?.name, location].filter(Boolean).join(' • ')}</p>}
+        {/* The company, and on its right the location. A company that is its own only
+            location (no Intranet locations: the location is the company name): the company name only */}
+        {(company?.name || location) && <p className="place">{[company?.name, location && location.trim().toLowerCase() !== (company?.name ?? '').trim().toLowerCase() ? location : ''].filter(Boolean).join(' • ')}</p>}
         <div className="mod-grid">
           {modules.length === 0 && <div className="empty">{t('no_modules')}</div>}
           {modules.length > 0 && !worker.estates.length && <div className="empty">{t('no_location')}</div>}

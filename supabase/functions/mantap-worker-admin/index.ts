@@ -191,9 +191,10 @@ async function authorize(req: Request, companyId: string | null = null) {
   if (row && row.status !== 'inactive') {
     const level = (r: string, p: Record<string, unknown> | null | undefined): 'edit' | 'view' | null => {
       if (r === 'admin' || r === 'superadmin') return 'edit';
-      if (p?.mantap_admin === 'edit') return 'edit'; // MANTAP Admin (PORT → User Access)
-      const w = p?.workers;
-      return w === 'edit' ? 'edit' : w === 'view' ? 'view' : null;
+      // MANTAP Admin (PORT → User Access): Edit changes, View only sees User Access for Mantap
+      const w = p?.workers, ma = p?.mantap_admin;
+      if (ma === 'edit' || w === 'edit') return 'edit';
+      return ma === 'view' || w === 'view' ? 'view' : null;
     };
     let q = serviceClient().from('port_user_company_access').select('company_id, role, status, permissions').eq('email', email.toLowerCase());
     if (companyId) q = q.eq('company_id', companyId);

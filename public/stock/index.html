@@ -46,23 +46,24 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" />
-    <script src="https://cdn.tailwindcss.com"></script>
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">
     <script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
-    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0"></script>
     <script>
-    tailwind.config = {
-        theme: { extend: {
-            fontFamily: { sans: ['Inter','ui-sans-serif','system-ui'] },
-            colors: {
-                primary:{ DEFAULT:'#2E7D32', light:'#E8F5E9', dark:'#1B5E20' },
-                canvas: { DEFAULT:'#F8FAFC', dark:'#0D0D14' },
-                surface:{ DEFAULT:'#FFFFFF', dark:'#16162A' },
-            }
-        }}
-    };
+    // Excel tools (about 900 KB): loaded only when someone exports or imports, not on every open
+    var XLSX_SRC = 'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js', _xlsxLoading = null;
+    function needXLSX() {
+        if (window.XLSX) return Promise.resolve();
+        if (!_xlsxLoading) _xlsxLoading = new Promise(function (ok, fail) {
+            var sc = document.createElement('script');
+            sc.src = XLSX_SRC; sc.async = true;
+            sc.onload = function () { ok(); };
+            sc.onerror = function () { _xlsxLoading = null; alert('Could not load the Excel tools. Check the internet connection and try again.'); fail(new Error('xlsx')); };
+            document.head.appendChild(sc);
+        });
+        return _xlsxLoading;
+    }
     </script>
     <style>
         *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
@@ -1225,6 +1226,7 @@
     input:not([type=checkbox]):not([type=radio]):not([type=range]), select, textarea { font-size: 16px !important; }
 }
 </style>
+    <link rel="stylesheet" href="tw.css?v=20261222a">
 </head>
 <body>
 <!-- Pre-auth flash prevention: hide the login overlay immediately (synchronous,
@@ -7370,6 +7372,7 @@ function filterSummaryItemsByCategory() {
 
 // Export currently filtered rows to Excel via SheetJS
 document.getElementById('exportExcelBtn').addEventListener('click', () => {
+    if (!window.XLSX) { needXLSX().then(() => document.getElementById('exportExcelBtn').click()).catch(() => {}); return; }
     if (currentFilteredTxns.length === 0) {
         alert((I18N[currentLang] || I18N['en']).alert_no_data_export || 'No data to export.');
         return;
@@ -7659,6 +7662,7 @@ function renderLedger() {
 // Export the currently filtered ledger pivot to Excel via SheetJS, mirroring
 // the on-screen Item / Detail / Month layout.
 document.getElementById('exportLedgerBtn').addEventListener('click', () => {
+    if (!window.XLSX) { needXLSX().then(() => document.getElementById('exportLedgerBtn').click()).catch(() => {}); return; }
     const { itemList, months } = currentFilteredLedgerPivot;
     if (itemList.length === 0 || months.length === 0) {
         alert((I18N[currentLang] || I18N['en']).alert_no_data_export || 'No data to export.');
@@ -9789,7 +9793,8 @@ document.getElementById('editTxnModal').addEventListener('click', e => {
    LOCATION AREA - import from file (CSV / Excel)
    Expected columns: Block Name | Area (Ha) | No. of Palm
    ----------------------------------------------------------------- */
-document.getElementById('locImportInput').addEventListener('change', e => {
+document.getElementById('locImportInput').addEventListener('change', function _locImport(e) {
+    if (!window.XLSX) { needXLSX().then(() => _locImport(e)).catch(() => {}); return; }
     const file = e.target.files[0];
     if (!file) return;
 
@@ -9849,6 +9854,7 @@ document.getElementById('locImportInput').addEventListener('change', e => {
 
 // Download a blank CSV template for location import
 document.getElementById('locDownloadTemplateBtn').addEventListener('click', () => {
+    if (!window.XLSX) { needXLSX().then(() => document.getElementById('locDownloadTemplateBtn').click()).catch(() => {}); return; }
     const ws = XLSX.utils.aoa_to_sheet([
         ['Block Name', 'Area (Ha)', 'No. of Palm'],
         ['Block A1', 25.5, 3500],
@@ -12664,8 +12670,13 @@ function applyViewOnlyLock(sectionId) {
     if (!_viewLockObservedSections[sectionId]) {
         const section = document.getElementById(sectionId);
         if (section) {
+            // Batched: many changes in a row (a list being redrawn) → one check on the next frame,
+            // instead of one full pass over the section's buttons per change (slow on phones)
+            let queued = false;
             const observer = new MutationObserver(() => {
-                _applyViewOnlyLockNow(sectionId);
+                if (queued) return;
+                queued = true;
+                requestAnimationFrame(() => { queued = false; _applyViewOnlyLockNow(sectionId); });
             });
             observer.observe(section, { childList: true, subtree: true });
             _viewLockObservedSections[sectionId] = observer;
@@ -14983,7 +14994,7 @@ function clearFertRecord() {
 }
 
 function exportFertRecord() {
-    if (typeof XLSX === 'undefined') { alert('Excel library not loaded.'); return; }
+    if (typeof XLSX === 'undefined') { needXLSX().then(exportFertRecord).catch(() => {}); return; }
     const data = _getFertRecordPivotData();
     if (!data) { alert('Please select a Manuring Round first.'); return; }
     const { round, kgPerUnit, pkgUnit, _fu, roundBlocks, blockSummary, totalApplied, totalBudget, totalPct, dateRows, bfPkg, _lg } = data;
@@ -15305,7 +15316,7 @@ function clearChemRecord() {
 }
 
 function exportChemRecord() {
-    if (typeof XLSX === 'undefined') { alert('Excel library not loaded.'); return; }
+    if (typeof XLSX === 'undefined') { needXLSX().then(exportChemRecord).catch(() => {}); return; }
     const itemSel = document.getElementById('chemRecordItem');
     const itemId  = itemSel ? itemSel.value : '';
     if (!itemId) { alert('Please select a Chemical Item first.'); return; }
@@ -15593,7 +15604,7 @@ function clearPlantRecord() {
 }
 
 function exportPlantRecord() {
-    if (typeof XLSX === 'undefined') { alert('Excel library not loaded.'); return; }
+    if (typeof XLSX === 'undefined') { needXLSX().then(exportPlantRecord).catch(() => {}); return; }
     const itemSel = document.getElementById('plantRecordItem');
     const itemId  = itemSel ? itemSel.value : '';
     if (!itemId) { alert('Please select a Seedling Item first.'); return; }

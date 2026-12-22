@@ -15,7 +15,14 @@ export const MACHINERY_SECTIONS: { id: string; icon: string; label: Record<Lang,
   { id: 'mach_daily', icon: '📋', label: { en: 'Daily Status Update', ms: 'Status Harian Jentera' } },
   { id: 'mach_diesel', icon: '⛽', label: { en: 'Diesel Record', ms: 'Rekod Diesel' } },
   { id: 'mach_repair', icon: '🛠️', label: { en: 'Maintenance Request', ms: 'Permohonan Servis & Baiki' } },
+  // MachTrek (piece-rate work records, inside Machinery). Operator: records their own work on the
+  // machines they drive (CMMS 2 → Machinery Profile → driver). Site admin: checks and corrects the
+  // company's records. Site admin wins when both are ticked.
+  { id: 'mach_trek', icon: '📍', label: { en: 'MachTrek (Operator)', ms: 'MachTrek (Operator)' } },
+  { id: 'mach_trek_admin', icon: '🗂️', label: { en: 'MachTrek (Site admin)', ms: 'MachTrek (Penyelia tapak)' } },
 ];
+/** The switches that open the Machinery card on the phone (Daily Status has its own button). */
+const MACHINERY_CARD = ['mach_diesel', 'mach_repair', 'mach_trek', 'mach_trek_admin'];
 /** Is this Machinery switch on for the worker? */
 export const machineryOn = (perms: Record<string, unknown> | undefined, id: string) => stockAccess(perms, id) !== 'none';
 
@@ -66,16 +73,16 @@ export const MODULES: PortalModule[] = [
     icon: '🚜',
     color: '#b45309',
     name: { en: 'Machinery', ms: 'Jentera' },
-    desc: { en: 'Diesel record, repair and service requests', ms: 'Rekod diesel, baiki dan servis mesin' },
+    desc: { en: 'Diesel record, repair and service requests, MachTrek', ms: 'Rekod diesel, baiki dan servis mesin, MachTrek' },
     // Worker CMMS phone screens: they live in CMMS 2 and Mantap links to them. This address is
     // only what a long-press shows; a tap opens the full link (sign-in, company, location, language:
     // machineryUrl in lib/cmms.ts).
     href: 'https://mjmelon.github.io/MJM-Machinery-Portal/worker/?from=mantap#/app',
-    // Intranet people (they sign in to CMMS 2 through the Intranet); worker logins with Diesel Record or
-    // Maintenance Request turned on in MANTAP User Setting (signed in to CMMS 2 by mantap-login).
+    // Intranet people (they sign in to CMMS 2 through the Intranet); worker logins with Diesel Record,
+    // Maintenance Request or MachTrek turned on in MANTAP User Setting (signed in to CMMS 2 by mantap-login).
     // An Intranet person's mobile view: everything unless their Machinery switches were set in User Setting.
     allowed: (w) => w.preview
       ? !MACHINERY_SECTIONS.some((s) => s.id in (w.permissions ?? {})) || MACHINERY_SECTIONS.some((s) => machineryOn(w.permissions, s.id))
-      : machineryOn(w.permissions, 'mach_diesel') || machineryOn(w.permissions, 'mach_repair'),
+      : MACHINERY_CARD.some((id) => machineryOn(w.permissions, id)),
   },
 ];

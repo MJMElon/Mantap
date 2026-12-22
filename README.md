@@ -158,6 +158,15 @@ Intranet sign-in. Signing out of Mantap does not sign them out of OPIS PRO.
 
 Tests (fake responses, no network): `deno test --node-modules-dir=none supabase/functions/mantap-opispro/`
 
+## MachTrek (inside Machinery)
+
+MachTrek (piece-rate work records of machine operators) is a module of Worker CMMS in CMMS 2;
+Mantap only links to it through the Machinery card. In **User Setting** a person gets
+**MachTrek (Operator)** or **MachTrek (Site admin)** (`mach_trek`, `mach_trek_admin`; site admin
+wins). CMMS 2's `mantap-login` reads the two switches. Whether Mantap shows MachTrek at all is
+set in CMMS 2 → Worker CMMS → System setting. An operator's machines are the ones they are the
+driver of in CMMS 2 → Machinery Profile.
+
 ## Adding a module
 
 1. Build its pages (a new route in `src/App.tsx`, or a folder under `public/`).

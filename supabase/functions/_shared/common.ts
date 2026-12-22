@@ -15,7 +15,8 @@ export const SUPER_ADMIN_EMAIL = Deno.env.get('SUPER_ADMIN_EMAIL') ?? 'hqadmin.p
 export const USERS_TABLE = 'port_users';
 export const WORKER_ROLE = 'estate_user';
 export const STOCK_ITEMS = ['estate_baja', 'estate_racun', 'estate_anak', 'mobile_rainfall', 'tools_mobile_cat',
-  'mach_daily', 'mach_diesel', 'mach_repair']; // Machinery switches (CMMS 2, via its mantap-login)
+  'mach_daily', 'mach_diesel', 'mach_repair', // Machinery switches (CMMS 2, via its mantap-login)
+  'mach_trek', 'mach_trek_admin']; // MachTrek inside Machinery: operator / site admin
 
 function corsHeaders(req: Request): HeadersInit {
   const origin = req.headers.get('Origin') ?? '';

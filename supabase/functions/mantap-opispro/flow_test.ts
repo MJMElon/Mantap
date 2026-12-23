@@ -269,3 +269,37 @@ Deno.test('email + password: wrong password, grant not allowed, OPIS PRO down', 
   await assertRejects(() => passwordSignIn('a@b.com', 'x', cfg, fake(json({ error: 'unsupported_grant_type' }, 400)).deps), Error, 'err_opispro_password_off');
   await assertRejects(() => passwordSignIn('a@b.com', 'x', cfg, fake(json({}, 503)).deps), Error, 'err_opispro_unreachable');
 });
+
+// ── shared phone: the email typed must be the account OPIS PRO signs in ──
+async function beginWithEmail(email: string) {
+  const res = await start(new URL('https://ref.supabase.co/functions/v1/mantap-opispro/start?login_hint=' + encodeURIComponent(email)), cfg, {});
+  const value = res.headers.get('Set-Cookie')!.split(';')[0].slice(COOKIE_NAME.length + 1);
+  const saved = JSON.parse(atob(value.split('.')[0].replace(/-/g, '+').replace(/_/g, '/')));
+  return { value, saved, authorize: new URL(res.headers.get('Location')!) };
+}
+
+Deno.test('start: an email typed on Mantap is sent as login_hint with prompt=login', async () => {
+  const { saved, authorize } = await beginWithEmail('Kho@Example.com');
+  assertEquals(authorize.searchParams.get('login_hint'), 'kho@example.com');
+  assertEquals(authorize.searchParams.get('prompt'), 'login');
+  assertEquals(saved.hint, 'kho@example.com');
+  const plain = (await begin()).authorize.searchParams;
+  assertEquals(plain.get('prompt'), null, 'Sign in with OPIS PRO button: no forced sign-in page');
+});
+
+Deno.test('callback: OPIS PRO answering as another account than the email typed is refused', async () => {
+  const { value, saved } = await beginWithEmail('kho@example.com');
+  const f = fake(json({ token_type: 'Bearer', access_token: 'AT', id_token: await idToken({ nonce: saved.nonce, email: 'goh@example.com' }) }));
+  const res = await callback(cbRequest({ code: 'C', state: saved.state }, value), cfg, f.deps);
+  assertEquals(errOf(res), 'err_opispro_other_account');
+  assertEquals(errQuery(res).get('who'), 'goh@example.com');
+  assertEquals(f.handoffs, [], 'nobody signed in');
+});
+
+Deno.test('callback: the email typed matching the OPIS PRO account signs in (any letter case)', async () => {
+  const { value, saved } = await beginWithEmail('aina@example.com');
+  const f = fake(json({ token_type: 'Bearer', access_token: 'AT', id_token: await idToken({ nonce: saved.nonce, email: 'Aina@Example.com' }) }));
+  const res = await callback(cbRequest({ code: 'C', state: saved.state }, value), cfg, f.deps);
+  assert(loc(res).includes('#/opispro?h='));
+  assertEquals(f.handoffs, ['aina@example.com']);
+});

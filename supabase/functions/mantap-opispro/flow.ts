@@ -33,7 +33,7 @@ export interface Config {
 export type FlowError =
   | 'err_opispro_cancelled' | 'err_opispro_failed' | 'err_opispro_expired'
   | 'err_opispro_unreachable' | 'err_opispro_not_set_up' | 'err_opispro_no_access'
-  | 'err_opispro_password_off' | 'err_wrong';
+  | 'err_opispro_password_off' | 'err_opispro_other_account' | 'err_wrong';
 
 /** Why an account has no access (shown to the person with the OPIS PRO email that was checked). */
 export type NoAccessWhy = 'no_email' | 'not_in_user_setting' | 'linked_other' | 'no_access_ticked' | 'no_company' | 'pending_access';
@@ -84,7 +84,7 @@ export function safeNext(next: unknown): string {
 }
 
 // ── the signed cookie ─────────────────────────────────────────────────
-interface Pending { state: string; nonce: string; verifier: string; next: string; exp: number }
+interface Pending { state: string; nonce: string; verifier: string; next: string; exp: number; hint?: string }
 
 async function sealCookie(p: Pending, key: CryptoKey): Promise<string> {
   const body = b64url(enc(JSON.stringify(p)));
@@ -125,7 +125,7 @@ const appRoute = (cfg: Config, route: string) => cfg.appUrl.replace(/#.*$/, '') 
 export const errorUrl = (cfg: Config, code: FlowError, why?: NoAccessWhy, email?: string) => {
   const q = new URLSearchParams({ sso_error: code });
   if (why) q.set('why', why);
-  if (email) q.set('who', email.slice(0, 200));
+  if (email && (why || code === 'err_opispro_other_account')) q.set('who', email.slice(0, 200));
   return appRoute(cfg, `/m?${q}`);
 };
 
@@ -140,6 +140,10 @@ export async function start(url: URL, cfg: Config, deps: Pick<Deps, 'random' | '
     next: safeNext(url.searchParams.get('next')),
     exp: Math.floor(now / 1000) + COOKIE_MAX_AGE,
   };
+  // The email typed on the Mantap sign-in page: OPIS PRO must sign in that account, not one it
+  // still remembers on this phone (a shared phone signs in the previous person otherwise)
+  const hint = (url.searchParams.get('login_hint') ?? '').trim().toLowerCase();
+  if (/^[^@\s]{1,100}@[^@\s]{1,100}$/.test(hint)) p.hint = hint;
   const auth = new URL(cfg.issuer + '/oauth/authorize');
   auth.search = new URLSearchParams({
     response_type: 'code',
@@ -150,8 +154,9 @@ export async function start(url: URL, cfg: Config, deps: Pick<Deps, 'random' | '
     nonce: p.nonce,
     code_challenge: await sha256b64url(p.verifier),
     code_challenge_method: 'S256',
-    // The email typed on the Mantap sign-in page, filled in on OPIS PRO's page
-    ...(/^[^@\s]{1,100}@[^@\s]{1,100}$/.test(url.searchParams.get('login_hint') ?? '') ? { login_hint: url.searchParams.get('login_hint')! } : {}),
+    // The email typed on the Mantap sign-in page, filled in on OPIS PRO's page; prompt=login asks
+    // OPIS PRO to show its sign-in page instead of reusing the account it remembers on this phone
+    ...(p.hint ? { login_hint: p.hint, prompt: 'login' } : {}),
   }).toString();
   return redirect(auth.toString(), setCookie(cfg, await sealCookie(p, cfg.cookieKey), COOKIE_MAX_AGE));
 }
@@ -179,6 +184,11 @@ export async function callback(req: Request, cfg: Config, deps: Deps): Promise<R
 
     const idToken = await exchange(code, saved.verifier, cfg, deps);
     const id = await verifyIdToken(idToken, saved.nonce, cfg, deps);
+    // Someone typed an email, but OPIS PRO answered with another account (still signed in on this
+    // phone as the previous person): never signed in as that other person
+    if (saved.hint && (id.email ?? '').trim().toLowerCase() !== saved.hint) {
+      throw new OpisproError('err_opispro_other_account', 'OPIS PRO answered with another account than the email typed', undefined, id.email ?? '');
+    }
     const user = await deps.resolveUser(id);
     const h = await deps.createHandoff(user.email);
     const q = new URLSearchParams({ h });
@@ -187,7 +197,7 @@ export async function callback(req: Request, cfg: Config, deps: Deps): Promise<R
   } catch (e) {
     const fe = e instanceof OpisproError ? e : new OpisproError('err_opispro_failed', 'unexpected: ' + (e instanceof Error ? e.name : 'error'));
     if (fe.logReason) log(`${fe.code}: ${fe.logReason}`);
-    return redirect(errorUrl(cfg, fe.code, fe.why, fe.why ? fe.email : undefined), clear);
+    return redirect(errorUrl(cfg, fe.code, fe.why, fe.email), clear);
   }
 }
 

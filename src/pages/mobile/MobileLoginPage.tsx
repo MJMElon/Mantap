@@ -12,6 +12,7 @@ function opisproErrorText(code: string, whyCode: string, who: string): string {
   const why = 'why_' + whyCode;
   who = who.slice(0, 200);
   if (code === 'err_opispro_no_access' && why === 'why_pending_access') return t('opispro_pending') + (who ? ` (${who})` : ''); // first sign-in: waiting for an admin
+  if (code === 'err_opispro_other_account') return t('err_opispro_other_account') + (who ? ` ${who}` : ''); // OPIS PRO still signed in as the previous person
   const whyText = code === 'err_opispro_no_access' && isTextKey(why) ? ' ' + t(why) + (who ? ` (${who})` : '') : '';
   return isTextKey(code) ? t(code) + whyText : '';
 }

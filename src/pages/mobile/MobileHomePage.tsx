@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { LangToggle } from '../../components/LangToggle';
-import { endedReason, ensureDevice, forgetDevice, getWorker, portalMeOrDenied, portCompany, previewWorkerFromAdmin, pickWorkerCompany, refreshWorker, resumeSession, setPortCompany, signOutAdmin, signOutWorker, updateWorker, type PortalMe } from '../../lib/auth';
+import { endedReason, ensureDevice, getWorker, portalMeOrDenied, portCompany, previewWorkerFromAdmin, pickWorkerCompany, refreshWorker, resumeSession, setPortCompany, signOutEverything, signOutWorker, updateWorker, type PortalMe } from '../../lib/auth';
 import { useI18n } from '../../lib/i18n';
 import { MACHINERY_SECTIONS, MODULES, machineryOn } from '../../lib/modules';
 import { keptMantapModules, loadMantapModules, machineryCardOpen, machineryRefusal, prepareMachineryUrl, syncPersonMachinery, takeMachineryUrl, syncWorkerMachinery } from '../../lib/cmms';
@@ -178,9 +178,7 @@ export function MobileHomePage() {
   }
   async function signOut() {
     if (!confirm(t('sign_out_q'))) return;
-    await forgetDevice(); // only Sign out ends the stay-signed-in
-    await signOutWorker();
-    if (worker?.preview) await signOutAdmin();
+    await signOutEverything(); // only Sign out ends the stay-signed-in; every sign-in on this phone goes
     navigate('/m', { replace: true });
   }
   const initial = (worker.name || '?').trim().slice(0, 1).toUpperCase();

@@ -314,3 +314,12 @@ export async function isAdminSignedIn(): Promise<boolean> {
 export async function signOutAdmin() {
   await adminSupabase.auth.signOut().catch(() => {});
 }
+
+/** Full sign-out of this phone: the stay-signed-in key, the worker session and a person's
+ *  own sign-in (OPIS PRO / Intranet), whichever are there. Otherwise the next sign-in page
+ *  finds the one left behind and goes straight back in as the previous person. */
+export async function signOutEverything(): Promise<void> {
+  await forgetDevice();
+  await signOutWorker();
+  await signOutAdmin();
+}

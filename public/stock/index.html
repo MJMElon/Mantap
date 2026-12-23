@@ -12804,8 +12804,9 @@ function logoutUser() {
     stopStatusWatcher();
     clearSession();
     sessionStorage.removeItem('opp_active_section');
-    // Mantap: back to the Mantap home page (it signs in again there)
-    supabaseClient.auth.signOut({ scope: 'local' }).catch(() => {}).finally(() => { window.location.href = '../index.html#/m'; });
+    // Mantap: the sign-in page finishes the sign-out (stay-signed-in key, worker and OPIS PRO /
+    // Intranet sign-ins), so the next person does not go straight back in as this one
+    supabaseClient.auth.signOut({ scope: 'local' }).catch(() => {}).finally(() => { window.location.href = '../index.html#/m?signout=1'; });
 }
 
 // Auto-logout when an admin deactivates the currently logged-in user.

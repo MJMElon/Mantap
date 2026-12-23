@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { getWorker, portalMe, previewWorkerFromAdmin, resumeSession, signIn, signInWithOpisproPassword, signOutAdmin } from '../../lib/auth';
+import { getWorker, portalMe, previewWorkerFromAdmin, resumeSession, signIn, signInWithOpisproPassword, signOutAdmin, signOutEverything } from '../../lib/auth';
 import { OPISPRO_START_URL, SUPER_ADMIN_EMAIL } from '../../lib/config';
 import { isTextKey, textIn, type TextKey } from '../../lib/i18n';
 
@@ -37,6 +37,12 @@ export function MobileLoginPage() {
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
+    // Signed out on the Stock page (#/m?signout=1): finish the sign-out here, then show the form
+    // (never back in as the previous person with what Stock left behind)
+    if (params.has('signout')) {
+      signOutEverything().finally(() => navigate(isDemo ? '/m?demo=1' : '/m', { replace: true }));
+      return;
+    }
     if (getWorker()) { navigate('/m/home', { replace: true }); return; }
     // Signed in from the Intranet / Plantation Operation (session handed over): straight to the mobile home, no worker login
     // Session ran out on this phone: sign in again with its device key (stays signed in)

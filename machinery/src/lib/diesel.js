@@ -575,6 +575,8 @@ export async function listFuelRecords(companyId) {
 export async function saveFuelRecord(companyId, { id, ...fields }) {
   const q = id ? supabase.from(FUEL_RECORDS).update(fields).eq('id', id) : supabase.from(FUEL_RECORDS).insert({ company_id: companyId, ...fields })
   const { error } = await q
+  // Sent before (the phone never heard the answer): the record with this client_uid is already there
+  if (error && error.code === '23505' && fields.client_uid && /client_uid/.test(error.message + ' ' + (error.details || ''))) return
   if (error) throw friendly(error, RECORDS_SQL)
 }
 

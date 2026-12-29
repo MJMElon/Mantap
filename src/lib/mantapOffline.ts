@@ -2,6 +2,7 @@
 import { noSignal, onJob, queueJob, startOutbox } from './outbox';
 import { SUPABASE_URL } from './config';
 import { adminSupabase, supabase } from './supabase';
+import { storeGet, storeSet } from './oppStore';
 
 export const APP = 'mantap';
 export const isNoSignal = (e: unknown) => noSignal(e, SUPABASE_URL);
@@ -25,16 +26,16 @@ export async function sendRain(r: RainJob): Promise<Record<string, unknown>> {
   return row;
 }
 
-/** This device's copy of a rainfall day (with the photo), merged by the Stock page. */
-export function keepRainLocally(location: string, row: Record<string, unknown>, picture?: string | null) {
+/** This device's copy of a rainfall day (with the photo), merged by the Stock page (its IndexedDB store). */
+export async function keepRainLocally(location: string, row: Record<string, unknown>, picture?: string | null) {
   try {
     const k = 'port_rainfall_txns::' + location;
-    const list = JSON.parse(localStorage.getItem(k) || '[]') as Record<string, unknown>[];
+    const list = JSON.parse((await storeGet(k)) || '[]') as Record<string, unknown>[];
     const old = list.find((x) => x.date === row.date);
     const keep = list.filter((x) => String(x.id) !== String(row.id) && x.date !== row.date);
     keep.push({ ...row, picture: picture === undefined ? (old?.picture ?? null) : picture });
-    localStorage.setItem(k, JSON.stringify(keep));
-  } catch { /* storage full: the record is saved on the server */ }
+    await storeSet(k, JSON.stringify(keep));
+  } catch { /* the record is saved on the server */ }
 }
 
 export const queueRain = (label: string, r: RainJob) => queueJob(APP, 'rain', label, r);

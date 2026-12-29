@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useOutletContext, useSearchParams } from 'react-router-dom'
 import { Spinner } from '../../components/ui.jsx'
 import { IconCamera, IconCheck, IconClock } from '../../components/icons.jsx'
-import { listFuelRecords, listTanks, listVehicles, tanksFor, openRecordPhoto, recordPhotos, removeRecordPhoto, saveFuelRecord, setFuelRecordLitres, signRecordPhotos, uploadRecordPhoto, vehicleLabel } from '../../lib/diesel.js'
+import { listFuelRecords, listTanks, listVehicles, tanksFor, openRecordPhoto, recordPhotos, removeRecordPhoto, setFuelRecordLitres, signRecordPhotos, vehicleLabel } from '../../lib/diesel.js'
 import { METER_READER_VERSION, readMeterPhoto, warmMeterReader } from '../../lib/ocr.js'
 import { machineStatus } from '../../lib/cmms.js'
 import { listLocations } from '../../lib/companies.js'
@@ -10,7 +10,7 @@ import { SITE_LOCATION_EVENT, SITE_LOCATION_KEY } from '../machinery/RepairMobil
 import { useAuth } from '../../auth/AuthContext.jsx'
 import { day, num, sum, today } from '../../lib/format.js'
 import { useT } from '../worker/prefs.jsx'
-import { isNoSignal, queueFuel } from '../../lib/offline.js'
+import { saveFuel } from '../../lib/offline.js'
 
 // Diesel Usage Record in Worker CMMS (/app/fuel), for site workers. The
 // module opens straight on the camera. The recorder takes two photos in any
@@ -223,32 +223,21 @@ export default function FuelRecordMobile() {
       ...(tanks.length ? { tank_id: tankId || null } : {})
     }
     const done = { machine: vehicleLabel(machine), litres: Number(litres), date: today() }
-    // No signal: keep it on this phone (photos too); it is sent by itself when the signal is back
-    const keep = async (uploaded) => {
-      const files = {}
-      for (const slot of SLOTS) if (shots[slot] && !uploaded['photo:' + slot]) files[slot] = shots[slot].file
-      await queueFuel(`${num(done.litres, 2)} L · ${done.machine}`, { companyId: company.id, userId: user.id, record }, files, uploaded)
-      setSaved({ ...done, queued: true })
-      restart()
-    }
-    const paths = {}
+    // Saved on this phone first (photos too), then sent at once when there is signal; with no
+    // signal it stays on the phone and is sent by itself when the signal is back.
     try {
-      if (navigator.onLine === false) return await keep({})
-      for (const slot of SLOTS) if (shots[slot]) paths[slot] = await uploadRecordPhoto(company.id, user.id, shots[slot].file)
-      await saveFuelRecord(company.id, { ...record, photo_path: paths.after || null, zero_photo_path: paths.zero || null })
-      setSaved(done)
-      restart()
-      load()
-    } catch (e) {
-      if (await isNoSignal(e)) {
-        try {
-          return await keep(Object.fromEntries(Object.entries(paths).map(([slot, path]) => ['photo:' + slot, path])))
-        } catch {
-          /* could not keep it on the phone: show the error below */
-        }
+      const files = {}
+      for (const slot of SLOTS) if (shots[slot]) files[slot] = shots[slot].file
+      const r = await saveFuel(`${num(done.litres, 2)} L · ${done.machine}`, { companyId: company.id, userId: user.id, record }, files)
+      if (r.state === 'refused') {
+        Object.values(r.job?.done || {}).forEach((path) => typeof path === 'string' && removeRecordPhoto(path)) // photos it had sent
+        return setMessage({ tone: 'error', text: r.error || t('Could not send. Please try again.') })
       }
-      Object.values(paths).forEach(removeRecordPhoto)
-      setMessage({ tone: 'error', text: e.message || t('Could not send. Please try again.') })
+      setSaved({ ...done, queued: r.state === 'queued' })
+      restart()
+      if (r.state === 'sent') load()
+    } catch (e) {
+      setMessage({ tone: 'error', text: e.message || t('Could not save on this phone. Please try again.') })
     } finally {
       setBusy(false)
     }

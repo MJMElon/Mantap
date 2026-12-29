@@ -73,7 +73,12 @@ export function updateWorker(patch: Partial<WorkerSession>): WorkerSession | nul
 // worker, or someone removed from User Setting, is signed out.
 const DEVICE_KEY = 'mantap_device';
 const getDevice = () => { try { return localStorage.getItem(DEVICE_KEY); } catch { return null; } };
-function setDevice(d: string | undefined) { if (d) try { localStorage.setItem(DEVICE_KEY, d); } catch { /* private mode */ } }
+function setDevice(d: string | undefined) {
+  if (d) try { localStorage.setItem(DEVICE_KEY, d); } catch { /* private mode */ }
+  // Signed in: ask the phone to keep this site's storage (work saved with no signal lives there),
+  // so it is not cleared when the phone runs low on space
+  try { navigator.storage?.persist?.().catch(() => {}); } catch { /* old browser */ }
+}
 
 /** Codes that mean "this person may no longer be signed in" (anything else: try again later). */
 const ENDED = ['err_session_ended', 'err_inactive', 'err_no_portal_access', 'err_not_worker', 'err_opp_pending'];

@@ -4,13 +4,13 @@ import { Spinner } from '../../components/ui.jsx'
 import { IconBack, IconCamera, IconCheck, IconMic, IconWarning } from '../../components/icons.jsx'
 import { CASE_TYPES, PROBLEMS, caseNo, caseType, serviceCheck, smuUnit } from '../../lib/cases.js'
 import { readMeterPhoto } from '../../lib/ocr.js'
-import { getMyCase, lastSmu, listMachines, removeCaseFile, submitCase, uploadCaseFile, useCmmsAccess } from '../../lib/cmms.js'
+import { getMyCase, lastSmu, listMachines, removeCaseFile, useCmmsAccess } from '../../lib/cmms.js'
 import { listLocations } from '../../lib/companies.js'
 import { useCompany } from '../../lib/CompanyContext.jsx'
 import { useAuth } from '../../auth/AuthContext.jsx'
 import { day, today } from '../../lib/format.js'
 import { useT } from '../worker/prefs.jsx'
-import { isNoSignal, queueCase } from '../../lib/offline.js'
+import { saveCase } from '../../lib/offline.js'
 
 // Machine Service & Maintenance in Worker CMMS (/app/repair/:kind), for site workers.
 // The module's screen (/app/service) has two buttons:
@@ -120,6 +120,7 @@ export default function RepairMobile() {
           </span>
           <p className="mt-4 text-2xl font-bold text-amber-900">{t('Saved on this phone')}</p>
           <p className="mt-1 text-lg text-amber-900">{sent.machine_name}</p>
+          <p className="mt-1 text-base font-semibold text-amber-900">{t('Case number: pending')}</p>
           <p className="mt-2 text-sm text-amber-800">{t('No signal. It is sent by itself when the signal is back — keep the app installed.')}</p>
         </div>
         <button onClick={() => navigate('/app/service')} className="min-h-16 w-full rounded-2xl bg-brand px-4 py-3 text-lg font-bold leading-tight text-white active:bg-brand-dark">
@@ -353,33 +354,22 @@ function useSend(company, user, onSent, machines) {
   async function send(type, data, files) {
     setBusy(true)
     setError('')
-    const paths = []
     const machineName = machines?.find((m) => m.id === data.machine_id)?.name || ''
-    const keep = async () => {
-      const done = Object.fromEntries(paths.map((path, i) => ['file:' + i, path]))
-      const rest = Object.fromEntries(files.map((f, i) => [i, f]).filter(([i]) => !paths[i]).map(([i, f]) => ['f' + i, f.file]))
-      await queueCase(`${t(CASE_TYPES[type]?.label || type)} · ${machineName}`, { companyId: company.id, userId: user.id, type, data, kinds: files.map((f) => f.kind) }, rest, done)
-      onSent({ queued: true, machine_name: machineName, status: type.endsWith('_done') ? 'solved' : 'pending', request_id: data.request_id || null })
-    }
+    // Saved on this phone first (photos, videos, voice too), then sent at once when there is signal;
+    // with no signal it is sent by itself later and the case number shows as pending until then.
     try {
-      if (navigator.onLine === false) return await keep()
-      const attachments = []
-      for (const f of files) {
-        const path = await uploadCaseFile(company.id, user.id, f.file)
-        paths.push(path)
-        attachments.push({ path, kind: f.kind })
+      const fileMap = Object.fromEntries(files.map((f, i) => ['f' + i, f.file]))
+      const r = await saveCase(`${t(CASE_TYPES[type]?.label || type)} · ${machineName}`, { companyId: company.id, userId: user.id, type, data, kinds: files.map((f) => f.kind) }, fileMap)
+      if (r.state === 'refused') {
+        Object.entries(r.job?.done || {}).forEach(([k, path]) => k.startsWith('file:') && typeof path === 'string' && removeCaseFile(path)) // files it had sent
+        setError(r.error || t('Could not send. Please try again.'))
+        setBusy(false)
+        return
       }
-      onSent(await submitCase(company.id, type, { ...data, attachments }))
+      if (r.state === 'sent' && r.result) return onSent(r.result)
+      onSent({ queued: true, machine_name: machineName, status: type.endsWith('_done') ? 'solved' : 'pending', request_id: data.request_id || null })
     } catch (e) {
-      if (await isNoSignal(e)) {
-        try {
-          return await keep()
-        } catch {
-          /* could not keep it on the phone: show the error */
-        }
-      }
-      paths.forEach(removeCaseFile)
-      setError(e.message || t('Could not send. Please try again.'))
+      setError(e.message || t('Could not save on this phone. Please try again.'))
       setBusy(false)
     }
   }

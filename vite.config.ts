@@ -22,7 +22,11 @@ function offlineWorker(): Plugin {
       const built = Object.keys(bundle).filter((f) => !f.endsWith('.map'));
       const extra = filesIn('public').filter((f) => f !== 'stock/sw.js' && !f.endsWith('.map'));
       const assets = [...new Set([...built, ...extra])].sort();
-      const build = createHash('sha256').update(assets.join('\n')).update(readFileSync('sw/sw-template.js')).update(readFileSync('public/stock/index.html')).digest('hex').slice(0, 12);
+      // The build id covers every public file's CONTENT (not only its name): those files keep their
+      // names between builds, so a change to one (opp-store.js, vendor/…) must still open a new cache
+      const h = createHash('sha256').update(assets.join('\n')).update(readFileSync('sw/sw-template.js'));
+      for (const f of extra) h.update(f).update(readFileSync(join('public', f)));
+      const build = h.digest('hex').slice(0, 12);
       const source = readFileSync('sw/sw-template.js', 'utf8').replace("'__BUILD__'", JSON.stringify(build)).replace('__ASSETS__', JSON.stringify(assets));
       this.emitFile({ type: 'asset', fileName: 'sw.js', source });
     },

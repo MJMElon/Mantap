@@ -8,20 +8,18 @@
 import { listJobs, sendWaiting } from './outbox';
 import { APP as MANTAP_APP, startMantapOutbox } from './mantapOffline';
 import { cmmsSignedIn } from './cmms';
+import { stockWaitingCount } from './oppStore';
 
-const STOCK_QUEUE = 'opp_sync_queue';
 const MACHINERY_APP = 'machinery';
 
-function stockWaiting(): number {
-  try { const q = JSON.parse(localStorage.getItem(STOCK_QUEUE) || '[]'); return Array.isArray(q) ? q.length : 0; } catch { return 0; }
-}
+const stockWaiting = () => stockWaitingCount();
 
 export interface Waiting { mantap: number; machinery: number; stock: number; refused: number; total: number }
 
 /** What is waiting on this phone to be sent. */
 export async function countWaiting(): Promise<Waiting> {
   const [m, mach] = await Promise.all([listJobs(MANTAP_APP).catch(() => []), listJobs(MACHINERY_APP).catch(() => [])]);
-  const stock = stockWaiting();
+  const stock = await stockWaiting();
   return {
     mantap: m.length, machinery: mach.length, stock,
     refused: [...m, ...mach].filter((j) => j.error).length,
@@ -39,7 +37,7 @@ function drainStock(): Promise<void> {
     frame.src = `${import.meta.env.BASE_URL}stock/index.html?module=stock`;
     const started = Date.now();
     const done = () => { clearInterval(timer); frame.remove(); resolve(); };
-    const timer = setInterval(() => { if (!stockWaiting() || Date.now() - started > 60_000) done(); }, 1000);
+    const timer = setInterval(async () => { if (!(await stockWaiting()) || Date.now() - started > 60_000) done(); }, 1000);
     document.body.appendChild(frame);
   });
 }
@@ -55,6 +53,6 @@ export async function syncAll(): Promise<Waiting> {
     mach.startMachineryOutbox();
     await sendWaiting(MACHINERY_APP, { retryRefused: true }).catch(() => 0);
   }
-  if (stockWaiting()) await drainStock();
+  if (await stockWaiting()) await drainStock();
   return countWaiting();
 }

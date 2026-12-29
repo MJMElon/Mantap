@@ -39,20 +39,24 @@
     } catch (e) { location.replace('../index.html#/m/home?why=' + encodeURIComponent('error ' + (e && e.message))); }
 })();
 </script>
+<script src="opp-store.js"></script>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>OilPalm Stock — Inventory Management</title>
     <link rel="manifest" href="manifest.json" />
+    <link rel="apple-touch-icon" href="../apple-touch-icon.png" />
+    <!-- Mantap: libraries kept with the page (vendor/) and precached, so it opens with no signal;
+         the font loads without holding the page (system font until it arrives, or offline) -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" />
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">
-    <script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
-    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
+    <link rel="stylesheet" href="vendor/flatpickr.min.css">
+    <script src="vendor/flatpickr.min.js"></script>
+    <script src="vendor/chart.umd.min.js"></script>
+    <script src="vendor/supabase-js-2.120.0.js"></script>
     <script>
     // Excel tools (about 900 KB): loaded only when someone exports or imports, not on every open
-    var XLSX_SRC = 'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js', _xlsxLoading = null;
+    var XLSX_SRC = 'vendor/xlsx-0.18.5.full.min.js', _xlsxLoading = null;
     function needXLSX() {
         if (window.XLSX) return Promise.resolve();
         if (!_xlsxLoading) _xlsxLoading = new Promise(function (ok, fail) {
@@ -1265,19 +1269,19 @@ var APP_BUILD = '20261215-136';
     // build. If they differ the page is stale (service worker served old cache);
     // bounce through a cache-busting URL so the network-fresh version loads.
     try {
-        var stored = localStorage.getItem('opp_app_build');
+        var stored = oppLS.getItem('opp_app_build');
         if (stored && stored !== APP_BUILD && !_vr) {
             var _vrUrl = new URL(window.location.href);
             _vrUrl.searchParams.set('_vr', APP_BUILD);
             window.location.replace(_vrUrl.pathname + _vrUrl.search + (window.location.hash || ''));
             return;
         }
-        localStorage.setItem('opp_app_build', APP_BUILD);
+        oppLS.setItem('opp_app_build', APP_BUILD);
     } catch (_e) {}
 })();
 (function () {
     try {
-        var raw = localStorage.getItem('opp_auth_session');
+        var raw = oppLS.getItem('opp_auth_session');
         // Arriving from MJM Intranet (?gw_token=…): the token is redeemed by
         // the stock-sso Edge Function on load, so the login form must never
         // flash either. A tiny splash is shown until bootApp() takes over.
@@ -1307,7 +1311,7 @@ var APP_BUILD = '20261215-136';
 <script>
 (function () {
     try {
-        var s = JSON.parse(localStorage.getItem('opp_auth_session') || 'null');
+        var s = JSON.parse(oppLS.getItem('opp_auth_session') || 'null');
         if (s && s.role === 'estate_user') {
             document.body.classList.add('estate-mobile');
             var st = document.createElement('style');
@@ -4890,8 +4894,8 @@ const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_tKap42sXnzGzmVUoLAw4xQ__bkXq8l_
 // nothing to a visitor who is not signed in).
 const _mtpAuthKey = (function () {
     try {
-        var s = JSON.parse(localStorage.getItem('opp_auth_session') || 'null');
-        if (s && s.preview && localStorage.getItem('mantap-admin-auth')) return 'mantap-admin-auth';
+        var s = JSON.parse(oppLS.getItem('opp_auth_session') || 'null');
+        if (s && s.preview && oppLS.getItem('mantap-admin-auth')) return 'mantap-admin-auth';
     } catch (e) {}
     return null;
 })();
@@ -4902,7 +4906,7 @@ const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLI
 // 'ok' | 'ended' (must sign in again) | 'offline' (try later; stay as is).
 async function mantapResume() {
     var device = null;
-    try { device = localStorage.getItem('mantap_device'); } catch (e) {}
+    try { device = oppLS.getItem('mantap_device'); } catch (e) {}
     if (!device) return 'offline';
     try {
         var res = await fetch(SUPABASE_URL + '/functions/v1/mantap-worker-auth', {
@@ -4922,9 +4926,9 @@ async function mantapResume() {
         }
         if (keys.indexOf('') >= 0 && r.worker) {
             var prev = null;
-            try { prev = JSON.parse(localStorage.getItem('opp_auth_session') || 'null'); } catch (e) {}
+            try { prev = JSON.parse(oppLS.getItem('opp_auth_session') || 'null'); } catch (e) {}
             var est = prev && prev.estate && (r.worker.estates || []).indexOf(prev.estate) >= 0 ? prev.estate : ((r.worker.estates || [])[0] || '');
-            localStorage.setItem('opp_auth_session', JSON.stringify(Object.assign({}, r.worker, { estate: est })));
+            oppLS.setItem('opp_auth_session', JSON.stringify(Object.assign({}, r.worker, { estate: est })));
         }
         return 'ok';
     } catch (e) { return 'offline'; }
@@ -5006,7 +5010,7 @@ const lastKnownIds = {
  */
 function loadEstateData(estate) {
     const keys = getEstateKeys(estate);
-    const _parseArr = (k) => { try { const v = JSON.parse(localStorage.getItem(k)); return Array.isArray(v) ? v : []; } catch(e) { return []; } };
+    const _parseArr = (k) => { try { const v = JSON.parse(oppLS.getItem(k)); return Array.isArray(v) ? v : []; } catch(e) { return []; } };
     items            = _parseArr(keys.items);
     locations        = _parseArr(keys.locations);
     transactions     = _parseArr(keys.transactions);
@@ -5077,29 +5081,10 @@ function btnLoadThen(btn, work, label) {
     setTimeout(work, 300);
 }
 
-// Browser copy of the data (offline use). Browsers allow only ~5 MB per site, shared
-// with every app on the same address; when it is full, copies of the OTHER locations
-// are dropped and the write is tried again. If it still does not fit, the copy is
-// skipped: the data is already on screen (and in Supabase), so the page keeps working.
+// Phone copy of the data (offline use): kept in IndexedDB by opp-store.js (no 5 MB limit,
+// so a location's copy is never dropped to make room any more).
 function cacheSet(key, value) {
-    try { localStorage.setItem(key, value); return true; } catch (e) {}
-    try {
-        var cur = '::' + (typeof activeEstate !== 'undefined' ? activeEstate : '');
-        var drop = [];
-        for (var i = 0; i < localStorage.length; i++) {
-            var k = localStorage.key(i);
-            if (k && k.indexOf('::') > 0 && k.slice(-cur.length) !== cur && k !== SYNC_QUEUE_KEY) drop.push(k);
-        }
-        // never drop a location's copy that still has changes waiting to be sent
-        var waiting = {};
-        try { (JSON.parse(localStorage.getItem(SYNC_QUEUE_KEY)) || []).forEach(function (q) { waiting[q.key + '::' + q.estate] = 1; }); } catch (e2) {}
-        drop.filter(function (k) { return !waiting[k]; }).forEach(function (k) { localStorage.removeItem(k); });
-        localStorage.setItem(key, value);
-        return true;
-    } catch (e3) {
-        console.warn('[cache] browser storage full, not keeping a copy of', key);
-        return false;
-    }
+    try { oppLS.setItem(key, value); return true; } catch (e) { console.warn('[cache] could not keep', key, e); return false; }
 }
 
 // Persist a key back to localStorage AND sync to Supabase.
@@ -5124,10 +5109,10 @@ function save(key, data) {
 const SYNC_QUEUE_KEY = 'opp_sync_queue';
 
 function _loadSyncQueue() {
-    try { return JSON.parse(localStorage.getItem(SYNC_QUEUE_KEY)) || []; } catch { return []; }
+    try { return JSON.parse(oppLS.getItem(SYNC_QUEUE_KEY)) || []; } catch { return []; }
 }
 function _saveSyncQueue(q) {
-    try { localStorage.setItem(SYNC_QUEUE_KEY, JSON.stringify(q)); } catch {}
+    try { oppLS.setItem(SYNC_QUEUE_KEY, JSON.stringify(q)); } catch {}
 }
 
 function _queueSync(key, estate) {
@@ -5142,6 +5127,7 @@ function _queueSync(key, estate) {
 let _drainInProgress = false;
 
 async function drainSyncQueue() {
+    await window.oppStoreReady;
     if (_drainInProgress) return;
     if (_loadSyncQueue().length === 0) return;
 
@@ -5164,7 +5150,7 @@ async function drainSyncQueue() {
             for (const entry of current) {
                 const estateKey = `${entry.key}::${entry.estate}`;
                 let data;
-                try { data = JSON.parse(localStorage.getItem(estateKey)) || []; } catch { data = []; }
+                try { data = JSON.parse(oppLS.getItem(estateKey)) || []; } catch { data = []; }
                 const ok = await _executeSyncForEstate(entry.key, entry.estate, data);
                 if (!ok) remaining.push(entry);
             }
@@ -5260,50 +5246,178 @@ function _mtpKeepLocalPhotos(sbRows, localRows) {
     return pending;
 }
 
-// Internal: attempt one sync for a given estate (may differ from activeEstate
-// when draining the queue after an estate switch).
+/* ── Mantap: sync one record at a time ───────────────────────────────────
+   It used to upsert the phone's WHOLE list per location and delete every row missing from it,
+   so a phone holding old data overwrote newer rows another phone had saved. Now:
+   - opp_base::<table>::<location>  id → fingerprint of the row as the server last had it
+                                     (set from every read of the server, and after every send)
+   - opp_pend::<table>::<location>  id → { op: 'up' | 'del', at: when it changed on this phone }
+   Only rows in opp_pend are sent: a changed or new row is upserted with updated_at = when it was
+   changed here, and the database skips it when its own row is newer (docs/sql/
+   20270101_port_per_record_sync.sql, PORT). A delete is sent only for a row this phone deleted,
+   and not when somebody changed that row after. Photos still go up on their own (_mtpSyncPhotos). */
+const _OPP_SKIP = new Set(['estate', 'company_id', 'created_at', 'updated_at', 'picture', 'pictures']);
+function _oppStable(v) {
+    if (Array.isArray(v)) return '[' + v.map(_oppStable).join(',') + ']';
+    if (v && typeof v === 'object') return '{' + Object.keys(v).sort().map(k => JSON.stringify(k) + ':' + _oppStable(v[k])).join(',') + '}';
+    return JSON.stringify(v === undefined ? null : v);
+}
+function _oppHash(r) {
+    const o = {};
+    Object.keys(r || {}).forEach(k => { if (!_OPP_SKIP.has(k) && k[0] !== '_') o[k] = r[k]; });
+    const str = _oppStable(o);
+    let h = 5381;
+    for (let i = 0; i < str.length; i++) h = ((h << 5) + h + str.charCodeAt(i)) | 0;
+    return (h >>> 0).toString(36) + '.' + str.length.toString(36);
+}
+const _oppBaseKey = (t, e) => 'opp_base::' + t + '::' + e;
+const _oppPendKey = (t, e) => 'opp_pend::' + t + '::' + e;
+function _oppGet(k) { try { return JSON.parse(oppLS.getItem(k)) || null; } catch (e) { return null; } }
+function _oppPut(k, v) { oppLS.setItem(k, JSON.stringify(v)); }
+/** What the server holds now (rows just read from it). */
+function _oppSetBase(table, estate, rows) {
+    const b = {};
+    (rows || []).forEach(r => { if (r && r.id != null) b[String(r.id)] = _oppHash(r); });
+    _oppPut(_oppBaseKey(table, estate), b);
+}
+/** Compares the phone's list with what the server holds: what changed here goes on the waiting list. Returns how many wait. */
+function _oppMark(table, estate, data) {
+    let base = _oppGet(_oppBaseKey(table, estate));
+    if (!base) {
+        // First time on this version of the page. Changes queued by the old version: send the
+        // whole list once, as it did. Nothing queued: the list as it is now is what the server has.
+        const queued = _loadSyncQueue().some(q => q.key === table && q.estate === estate);
+        if (!queued) { _oppSetBase(table, estate, data); return 0; }
+        base = {}; _oppPut(_oppBaseKey(table, estate), base);
+    }
+    const pend = _oppGet(_oppPendKey(table, estate)) || {};
+    const now = Date.now(), seen = new Set();
+    (data || []).forEach(r => {
+        if (!r || r.id == null) return;
+        const id = String(r.id), h = _oppHash(r);
+        seen.add(id);
+        if (base[id] === h) { if (pend[id] && pend[id].op === 'up') delete pend[id]; return; }
+        if (!pend[id] || pend[id].op !== 'up' || pend[id].h !== h) pend[id] = { op: 'up', at: now, h };
+    });
+    Object.keys(base).forEach(id => { if (!seen.has(id) && !(pend[id] && pend[id].op === 'del')) pend[id] = { op: 'del', at: now }; });
+    Object.keys(pend).forEach(id => { if (pend[id].op === 'up' && !seen.has(id)) { if (id in base) pend[id] = { op: 'del', at: now }; else delete pend[id]; } });
+    _oppPut(_oppPendKey(table, estate), pend);
+    return Object.keys(pend).length;
+}
+/** After a read of the server: its rows, with this phone's waiting changes kept on top. */
+function _oppOverlay(table, estate, serverRows, localBefore, onto) {
+    _oppMark(table, estate, localBefore || []); // anything changed here since the last check
+    _oppSetBase(table, estate, serverRows);
+    const pend = _oppGet(_oppPendKey(table, estate)) || {};
+    const ids = Object.keys(pend);
+    let out = (onto || serverRows || []).slice();
+    if (!ids.length) return out;
+    const mine = new Map((localBefore || []).map(r => [String(r && r.id), r]));
+    ids.forEach(id => {
+        const p = pend[id];
+        out = out.filter(r => String(r.id) !== id);
+        if (p.op === 'up' && mine.has(id)) out.push(mine.get(id)); // the phone's version until it is sent
+    });
+    return out;
+}
+/* Mantap: sync status, always on screen (bottom left): records waiting on this phone, Sync now,
+   and when everything was last sent. Updated after every save and every send. */
+function oppSyncBar() {
+    let el = document.getElementById('oppSyncBar');
+    if (!el) {
+        el = document.createElement('div');
+        el.id = 'oppSyncBar';
+        el.style.cssText = 'position:fixed;left:10px;bottom:calc(10px + env(safe-area-inset-bottom));z-index:120;display:flex;align-items:center;gap:8px;max-width:calc(100vw - 20px);padding:6px 8px 6px 12px;border-radius:999px;font:600 12px/1.3 Inter,system-ui,sans-serif;box-shadow:0 4px 14px rgba(15,23,42,.18)';
+        document.body.appendChild(el);
+    }
+    const ms = (typeof currentLang !== 'undefined' && currentLang === 'ms');
+    const n = oppWaitingCount();
+    let at = 0; try { at = Number(localStorage.getItem('opp_last_sync') || 0); } catch (e) {}
+    const when = at ? new Date(at).toLocaleString(ms ? 'ms-MY' : 'en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : (ms ? 'belum' : 'not yet');
+    el.style.background = n ? '#fffbeb' : '#f0fdf4';
+    el.style.color = n ? '#78350f' : '#166534';
+    el.style.border = '1px solid ' + (n ? '#fde68a' : '#bbf7d0');
+    const msg = n ? ('⏳ ' + n + ' · ' + (ms ? 'Disimpan dalam telefon ini, akan dihantar bila ada isyarat' : 'Saved on this phone, will send when there is signal'))
+                  : ('✓ ' + (ms ? 'Semua sudah dihantar' : 'All sent'));
+    el.innerHTML = '<span style="min-width:0">' + msg + '<span style="opacity:.75;font-weight:500;white-space:nowrap"> · ' + (ms ? 'Segerak terakhir' : 'Last sync') + ': ' + when + '</span></span>' +
+        (navigator.onLine ? '<button type="button" id="oppSyncNow" style="flex:none;border:0;border-radius:999px;padding:5px 10px;font:700 12px Inter,system-ui,sans-serif;color:#fff;cursor:pointer;background:' + (n ? '#d97706' : '#16a34a') + '">' + (ms ? 'Segerak' : 'Sync now') + '</button>' : '');
+    const b = document.getElementById('oppSyncNow');
+    if (b) b.onclick = async () => { b.disabled = true; b.textContent = '…'; try { await manualSyncNow(); } finally { oppSyncBar(); } };
+}
+setInterval(() => { if (document.body && window.oppStore) try { oppSyncBar(); } catch (e) {} }, 4000);
+window.addEventListener('online', () => { try { oppSyncBar(); } catch (e) {} });
+window.addEventListener('offline', () => { try { oppSyncBar(); } catch (e) {} });
+// Send when the page is looked at again (the phone came back to it), as well as when the signal is back
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && navigator.onLine) setTimeout(() => drainSyncQueue(), 500); });
+
+/** Records waiting to be sent from this phone, all locations. */
+function oppWaitingCount() {
+    let n = 0;
+    oppStore.keys().forEach(k => { if (k.indexOf('opp_pend::') === 0) { const p = _oppGet(k); if (p) n += Object.keys(p).length; } });
+    return n;
+}
+let _oppNoStamp = false; // the database has no updated_at yet (PORT SQL not run): send without it
+const _oppMissingCol = (e) => e && (e.code === '42703' || e.code === 'PGRST204' || /updated_at/.test(e.message || ''));
+
+// Internal: send this phone's changes of one table and location (the location may differ from
+// activeEstate when the queue is drained after a location switch).
 async function _executeSyncForEstate(key, estate, data) {
     const table = key;
     try {
-        const currentIds  = new Set(data.map(r => r.id));
-        const previousIds = lastKnownIds[table] || new Set();
-        const removedIds  = [...previousIds].filter(id => !currentIds.has(id));
-
-        if (removedIds.length > 0) {
-            const { error: delErr } = await supabaseClient
-                .from(table).delete().in('id', removedIds);
-            if (delErr) {
+        _oppMark(table, estate, data);
+        const pend = _oppGet(_oppPendKey(table, estate)) || {};
+        const base = _oppGet(_oppBaseKey(table, estate)) || {};
+        const byId = new Map((data || []).map(r => [String(r && r.id), r]));
+        const coId = (loadSession() || {}).company_id || null;
+        const ups = [], dels = [];
+        Object.keys(pend).forEach(id => {
+            if (pend[id].op === 'del') dels.push(id);
+            else if (byId.has(id)) ups.push([id, byId.get(id), pend[id]]);
+        });
+        // Deletes: only rows this phone deleted, and not a row somebody changed after that
+        for (const id of dels) {
+            const at = new Date(pend[id].at).toISOString();
+            let q = supabaseClient.from(table).delete().eq('id', id);
+            let res = await (_oppNoStamp ? q : q.or('updated_at.is.null,updated_at.lte."' + at + '"'));
+            if (res.error && _oppMissingCol(res.error)) { _oppNoStamp = true; res = await supabaseClient.from(table).delete().eq('id', id); }
+            if (res.error) {
                 if (!navigator.onLine) return false;
-                console.error(`[Supabase] delete ${table}`, delErr);
-                showSyncError(`Delete failed on ${table}: ${delErr.message}`);
+                console.error(`[Supabase] delete ${table}`, res.error);
+                showSyncError(`Delete failed on ${table}: ${res.error.message}`);
                 return false;
             }
+            delete pend[id]; delete base[id];
         }
-
-        if (data.length > 0) {
-            const _syncCoId = (loadSession() || {}).company_id || null;
-            const tagged = data.map(r => {
-                const rec = { ...r, estate };
-                delete rec.picture;
-                delete rec.pictures;       // Mantap: photos are sent separately (_mtpSyncPhotos)
-                delete rec._mtpPhotoSync;
-                if (rec.created_at == null) delete rec.created_at;
-                if (_syncCoId) rec.company_id = _syncCoId;
-                return rec;
-            });
-            const { error: upErr } = await supabaseClient
-                .from(table).upsert(tagged, { onConflict: 'id' });
-            if (upErr) {
+        // Changed and new rows: upserted with the time they changed on this phone
+        const rowOf = ([id, r, p]) => {
+            const rec = { ...r, estate };
+            delete rec.picture;
+            delete rec.pictures;       // Mantap: photos are sent separately (_mtpSyncPhotos)
+            delete rec._mtpPhotoSync;
+            if (rec.created_at == null) delete rec.created_at;
+            if (coId) rec.company_id = coId;
+            if (_oppNoStamp) delete rec.updated_at; else rec.updated_at = new Date(p.at || Date.now()).toISOString();
+            return rec;
+        };
+        for (let k = 0; k < ups.length; k += 200) {
+            const part = ups.slice(k, k + 200);
+            let res = await supabaseClient.from(table).upsert(part.map(rowOf), { onConflict: 'id' });
+            if (res.error && !_oppNoStamp && _oppMissingCol(res.error)) { _oppNoStamp = true; res = await supabaseClient.from(table).upsert(part.map(rowOf), { onConflict: 'id' }); }
+            if (res.error) {
                 if (!navigator.onLine) return false;
-                console.error(`[Supabase] upsert ${table}`, upErr);
-                showSyncError(`Save failed on ${table}: ${upErr.message}`);
+                console.error(`[Supabase] upsert ${table}`, res.error);
+                showSyncError(`Save failed on ${table}: ${res.error.message}`);
+                _oppPut(_oppPendKey(table, estate), pend); _oppPut(_oppBaseKey(table, estate), base);
                 return false;
             }
+            part.forEach(([id, , p]) => { if (pend[id] && pend[id].h === p.h) delete pend[id]; base[id] = p.h; });
         }
-
-        lastKnownIds[table] = currentIds;
+        _oppPut(_oppPendKey(table, estate), pend);
+        _oppPut(_oppBaseKey(table, estate), base);
+        lastKnownIds[table] = new Set((data || []).map(r => r.id));
         // Mantap: photos go up on their own — uploaded to Storage, then their links saved on each record
         if (!(await _mtpSyncPhotos(table, estate, data))) return false;
+        try { localStorage.setItem('opp_last_sync', String(Date.now())); } catch (e) {}
         return true;
     } catch (err) {
         if (!navigator.onLine) return false;
@@ -5319,6 +5433,7 @@ async function _executeSyncForEstate(key, estate, data) {
 //   - if offline or network fails, queue the operation for retry on reconnect
 async function syncToSupabase(key, data) {
     if (!activeEstate) return;
+    _oppMark(key, activeEstate, data); // what changed on this phone, recorded before anything is sent
 
     // Immediately queue without attempting if we know we're offline
     if (!navigator.onLine) {
@@ -5390,7 +5505,9 @@ function showSyncError(msg) {
 function showSyncQueued() {
     // Avoid stacking multiple identical toasts
     if (document.getElementById('syncQueuedToast')) return;
-    const t = _showToast('📶 Offline — data saved locally and will sync when reconnected.', '#b45309', 0);
+    const _ms = (typeof currentLang !== 'undefined' && currentLang === 'ms');
+    const t = _showToast('📶 ' + (_ms ? 'Disimpan dalam telefon ini, akan dihantar bila ada isyarat.' : 'Saved on this phone, will send when there is signal.'), '#b45309', 6000);
+    try { oppSyncBar(); } catch (e) {}
     if (t) t.id = 'syncQueuedToast';
 }
 
@@ -5398,6 +5515,7 @@ function showSyncQueued() {
 function showSyncSuccess(msg) {
     const old = document.getElementById('syncQueuedToast');
     if (old) old.remove();
+    try { oppSyncBar(); } catch (e) {}
     _showToast('✅ ' + msg, '#166534', 6000);
 }
 
@@ -5481,6 +5599,10 @@ async function _mtpSelectAll(table, estate) {
 async function loadFromSupabase() {
     if (!activeEstate) return;
     _showDashLoadingSpinner();
+    // Mantap: the phone's lists before this read, so its waiting changes are kept over the server's rows
+    const _oppEst = activeEstate;
+    const _oppBefore = { port_items: items, port_locations: locations, port_transactions: transactions, port_manuring_rounds: manuringRounds,
+        port_fieldmaint_rounds: fieldMaintRounds, port_maint_claims: maintClaims, port_chem_ingredients: chemIngredients, port_rainfall_txns: rainfallTxns };
     try {
         const [itemsRes, locsRes, txnsRes, roundsRes,
                fmRoundsRes, claimsRes, chemRes, rainfallRes, estBlocksRes, allBlocksRes] = await Promise.all([
@@ -5506,8 +5628,8 @@ async function loadFromSupabase() {
         if (rainfallRes.error)   console.error('[Supabase] load rainfall_txns',  rainfallRes.error);
         if (estBlocksRes.error)  console.error('[Supabase] load estate_blocks',  estBlocksRes.error);
 
-        if (!itemsRes.error  && itemsRes.data  !== null) items            = itemsRes.data;
-        if (!locsRes.error   && locsRes.data   !== null) locations        = locsRes.data;
+        if (!itemsRes.error  && itemsRes.data  !== null) items            = _oppOverlay('port_items', _oppEst, itemsRes.data, _oppBefore.port_items);
+        if (!locsRes.error   && locsRes.data   !== null) locations        = _oppOverlay('port_locations', _oppEst, locsRes.data, _oppBefore.port_locations);
         if (!txnsRes.error   && txnsRes.data   !== null) {
             const sbTxns    = txnsRes.data;
             const prevKnown = lastKnownIds.port_transactions; // ids known at last sync
@@ -5516,7 +5638,7 @@ async function loadFromSupabase() {
             let tombstoneIds = new Set();
             try {
                 const tKey = `opp_deleted_txn_ids::${activeEstate}`;
-                tombstoneIds = new Set((JSON.parse(localStorage.getItem(tKey)) || []).map(String));
+                tombstoneIds = new Set((JSON.parse(oppLS.getItem(tKey)) || []).map(String));
             } catch(e) {}
             // Filter out records that were locally deleted
             const filtered  = sbTxns.filter(r => {
@@ -5533,9 +5655,9 @@ async function loadFromSupabase() {
                             if (res && !res.error) {
                                 try {
                                     const tKey2 = `opp_deleted_txn_ids::${activeEstate}`;
-                                    const remaining = (JSON.parse(localStorage.getItem(tKey2)) || [])
+                                    const remaining = (JSON.parse(oppLS.getItem(tKey2)) || [])
                                         .filter(sid => !stillInSb.map(String).includes(String(sid)));
-                                    localStorage.setItem(tKey2, JSON.stringify(remaining));
+                                    oppLS.setItem(tKey2, JSON.stringify(remaining));
                                 } catch(e) {}
                             }
                         });
@@ -5553,6 +5675,7 @@ async function loadFromSupabase() {
             );
             const _mtpPend = _mtpKeepLocalPhotos(filtered, transactions); // Mantap: photos not sent yet
             transactions = [...filtered, ...localUnsynced];
+            transactions = _oppOverlay('port_transactions', _oppEst, sbTxns, _oppBefore.port_transactions, transactions);
             // Update lastKnownIds to reflect what is actually in Supabase now
             lastKnownIds.port_transactions = new Set(transactions.map(r => r.id));
             // Persist updated transactions to localStorage so stale remote-deleted records
@@ -5565,16 +5688,16 @@ async function loadFromSupabase() {
             }
             if (localUnsynced.length > 0 || _mtpPend) syncToSupabase(STORAGE_KEYS.transactions, transactions);
         }
-        if (!roundsRes.error && roundsRes.data !== null) manuringRounds   = roundsRes.data;
-        if (!fmRoundsRes.error && fmRoundsRes.data !== null) fieldMaintRounds = fmRoundsRes.data;
-        if (!claimsRes.error && claimsRes.data !== null) maintClaims      = claimsRes.data;
-        if (!chemRes.error   && chemRes.data   !== null) chemIngredients  = chemRes.data;
+        if (!roundsRes.error && roundsRes.data !== null) manuringRounds   = _oppOverlay('port_manuring_rounds', _oppEst, roundsRes.data, _oppBefore.port_manuring_rounds);
+        if (!fmRoundsRes.error && fmRoundsRes.data !== null) fieldMaintRounds = _oppOverlay('port_fieldmaint_rounds', _oppEst, fmRoundsRes.data, _oppBefore.port_fieldmaint_rounds);
+        if (!claimsRes.error && claimsRes.data !== null) maintClaims      = _oppOverlay('port_maint_claims', _oppEst, claimsRes.data, _oppBefore.port_maint_claims);
+        if (!chemRes.error   && chemRes.data   !== null) chemIngredients  = _oppOverlay('port_chem_ingredients', _oppEst, chemRes.data, _oppBefore.port_chem_ingredients);
         if (!rainfallRes.error && rainfallRes.data !== null) {
             const sbRf = rainfallRes.data;
             // Merge: find any locally-saved records that never made it to Supabase
             // (e.g. records saved before Supabase sync was added) and push them up.
             const keys0 = getEstateKeys(activeEstate);
-            const localRf = JSON.parse(localStorage.getItem(keys0.rainfallTxns)) || [];
+            const localRf = JSON.parse(oppLS.getItem(keys0.rainfallTxns)) || [];
             const _mtpRfPend = _mtpKeepLocalPhotos(sbRf, localRf); // Mantap: photos not sent yet
             const sbIds = new Set(sbRf.map(r => String(r.id)));
             const unsynced = localRf.filter(r => !sbIds.has(String(r.id)));
@@ -5588,6 +5711,7 @@ async function loadFromSupabase() {
             const deduped = Object.values(byDate);
             const hadDuplicates = deduped.length < merged.length;
             rainfallTxns = deduped.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+            rainfallTxns = _oppOverlay('port_rainfall_txns', _oppEst, sbRf, _oppBefore.port_rainfall_txns, rainfallTxns);
             if (unsynced.length > 0 || hadDuplicates || _mtpRfPend) {
                 // Push cleaned data back to Supabase (removes duplicates + adds unsynced; Mantap: unsent photos)
                 syncToSupabase(STORAGE_KEYS.rainfallTxns, rainfallTxns);
@@ -5611,6 +5735,14 @@ async function loadFromSupabase() {
         cacheSet(keys.maintClaims,      JSON.stringify(maintClaims));
         cacheSet(keys.chemIngredients,  JSON.stringify(chemIngredients));
         cacheSet(keys.rainfallTxns,     JSON.stringify(rainfallTxns));
+
+        // Mantap: changes made on this phone that the server does not have yet: send them now
+        [[STORAGE_KEYS.items, items], [STORAGE_KEYS.locations, locations], [STORAGE_KEYS.transactions, transactions],
+         [STORAGE_KEYS.manuringRounds, manuringRounds], [STORAGE_KEYS.fieldMaintRounds, fieldMaintRounds], [STORAGE_KEYS.maintClaims, maintClaims],
+         [STORAGE_KEYS.chemIngredients, chemIngredients], [STORAGE_KEYS.rainfallTxns, rainfallTxns]].forEach(([k, d]) => {
+            const p = _oppGet(_oppPendKey(k, _oppEst));
+            if (p && Object.keys(p).length && _oppEst === activeEstate) syncToSupabase(k, d);
+        });
 
         // Refresh lastKnownIds snapshots for all tables
         lastKnownIds.port_items              = new Set(items.map(r => r.id));
@@ -5836,13 +5968,13 @@ function generateItemCode() {
 
     // Find the next number not already taken
     const counterKey = `opp_item_counter::${activeEstate}`;
-    let next = parseInt(localStorage.getItem(counterKey) || '0', 10) + 1;
+    let next = parseInt(oppLS.getItem(counterKey) || '0', 10) + 1;
     while (usedNumbers.has(next)) {
         next++;
     }
 
     // Persist the new counter value
-    localStorage.setItem(counterKey, String(next));
+    oppLS.setItem(counterKey, String(next));
     return 'ITM-' + String(next).padStart(3, '0');
 }
 
@@ -7305,10 +7437,10 @@ async function deleteSummaryTransaction(id) {
     // Step 1: tombstone — persisted so the deletion survives page refresh even if
     // the Supabase DELETE hasn't completed yet when the user refreshes.
     try {
-        const tombstone = JSON.parse(localStorage.getItem(tombstoneKey)) || [];
+        const tombstone = JSON.parse(oppLS.getItem(tombstoneKey)) || [];
         if (!tombstone.includes(String(id))) {
             tombstone.push(String(id));
-            localStorage.setItem(tombstoneKey, JSON.stringify(tombstone));
+            oppLS.setItem(tombstoneKey, JSON.stringify(tombstone));
         }
     } catch(e) {}
 
@@ -7320,7 +7452,7 @@ async function deleteSummaryTransaction(id) {
     if (deletingEstate) {
         try {
             const estateKey = getEstateKeys(deletingEstate);
-            localStorage.setItem(estateKey.transactions, JSON.stringify(transactions));
+            oppLS.setItem(estateKey.transactions, JSON.stringify(transactions));
         } catch(e) {}
     }
     refreshAll();
@@ -7335,8 +7467,8 @@ async function deleteSummaryTransaction(id) {
             } else {
                 // Confirmed — clean tombstone entry
                 try {
-                    const t2 = JSON.parse(localStorage.getItem(tombstoneKey)) || [];
-                    localStorage.setItem(tombstoneKey, JSON.stringify(
+                    const t2 = JSON.parse(oppLS.getItem(tombstoneKey)) || [];
+                    oppLS.setItem(tombstoneKey, JSON.stringify(
                         t2.filter(sid => String(sid) !== String(id))
                     ));
                 } catch(e) {}
@@ -10992,8 +11124,8 @@ window.I18N = I18N;
 
 // Current active language (default English)
 // BM is the default for everyone (once per device, put back BM; then the person's own choice stays)
-try { if (!localStorage.getItem('opp_lang_bm1')) { localStorage.setItem('opp_lang', 'ms'); localStorage.setItem('opp_lang_bm1', '1'); } } catch (_e) {}
-let currentLang = localStorage.getItem('opp_lang') === 'en' ? 'en' : 'ms';
+try { if (!oppLS.getItem('opp_lang_bm1')) { oppLS.setItem('opp_lang', 'ms'); oppLS.setItem('opp_lang_bm1', '1'); } } catch (_e) {}
+let currentLang = oppLS.getItem('opp_lang') === 'en' ? 'en' : 'ms';
 
 /**
  * Switch UI language to `lang` ('en' or 'ms').
@@ -11014,7 +11146,7 @@ function refreshNavTooltips() {
 function setLang(lang) {
     if (!I18N[lang]) return;
     currentLang = lang;
-    localStorage.setItem('opp_lang', lang);
+    oppLS.setItem('opp_lang', lang);
     if (typeof mbarText === 'function') mbarText();
 
     const dict = I18N[lang];
@@ -11501,11 +11633,11 @@ function buildRoleOptions(selectedValue) {
 
 // ── Helpers ────────────────────────────────────────────────────────
 // Local cache only — instant render while Supabase request is pending.
-function loadUsersCache()    { try { return JSON.parse(localStorage.getItem(AUTH_KEYS.users)) || []; } catch { return []; } }
-function saveUsersCache(u)   { localStorage.setItem(AUTH_KEYS.users, JSON.stringify(u)); }
-function loadSession()       { try { return JSON.parse(localStorage.getItem(AUTH_KEYS.session)) || null; } catch { return null; } }
-function saveSession(s)      { localStorage.setItem(AUTH_KEYS.session, JSON.stringify(s)); }
-function clearSession()      { localStorage.removeItem(AUTH_KEYS.session); }
+function loadUsersCache()    { try { return JSON.parse(oppLS.getItem(AUTH_KEYS.users)) || []; } catch { return []; } }
+function saveUsersCache(u)   { oppLS.setItem(AUTH_KEYS.users, JSON.stringify(u)); }
+function loadSession()       { try { return JSON.parse(oppLS.getItem(AUTH_KEYS.session)) || null; } catch { return null; } }
+function saveSession(s)      { oppLS.setItem(AUTH_KEYS.session, JSON.stringify(s)); }
+function clearSession()      { oppLS.removeItem(AUTH_KEYS.session); }
 
 // Convert a Supabase row (snake_case) <-> the app's in-memory user shape (camelCase).
 // Note: password_hash is preserved in round-trips but is no longer used for auth
@@ -12176,7 +12308,7 @@ function bootApp(session) {
         session.company_id = _co.id;
         session.company_name = _co.name;
         saveSession(session);
-        try { localStorage.setItem('port_company_id', _co.id); localStorage.setItem('port_company', _co.name); } catch(e2) {}
+        try { oppLS.setItem('port_company_id', _co.id); oppLS.setItem('port_company', _co.name); } catch(e2) {}
     })();
 
     // Remove the pre-auth flash-prevention style (no longer needed once booted)
@@ -12226,7 +12358,7 @@ function bootApp(session) {
     // they're allowed to access. Also check the per-company key estate/index.html
     // uses ('port_location:<companyId>') as a cross-module fallback.
     var _portLocFallback = '';
-    if (session.company_id) { try { _portLocFallback = localStorage.getItem('port_location:' + session.company_id) || ''; } catch(e) {} }
+    if (session.company_id) { try { _portLocFallback = oppLS.getItem('port_location:' + session.company_id) || ''; } catch(e) {} }
     const defaultEstate = (session.estate && allowedEstates.includes(session.estate))
         ? session.estate
         : (_portLocFallback && allowedEstates.includes(_portLocFallback) ? _portLocFallback
@@ -12315,7 +12447,7 @@ function bootApp(session) {
         document.getElementById('appLayout').classList.remove('hidden');
         try { refreshAll(); } catch (_rErr) { console.error('[refreshAll mobile]', _rErr); }
         if (activeEstate) loadFromSupabase();       // then fetch fresh data from Supabase
-        setLang(localStorage.getItem('opp_lang') || 'ms');
+        setLang(oppLS.getItem('opp_lang') || 'ms');
         // Mantap: the Mantap home already has the Stock and Rainfall buttons (Plantation
         // Operation's two-card hub), so Stock opens the Stock sub-hub and ?module=rainfall
         // the rainfall screen. The parameter stays, so a reload opens the same one.
@@ -12365,7 +12497,7 @@ function bootApp(session) {
     // Pull fresh estate data from Supabase in the background
     if (activeEstate) loadFromSupabase();
 
-    setLang(localStorage.getItem('opp_lang') || 'ms');
+    setLang(oppLS.getItem('opp_lang') || 'ms');
     if (typeof initWeighbridgeFilters === 'function') initWeighbridgeFilters();
     if (sessionStorage.getItem('opp_active_section') === 'weighbridge') {
         wbShowTab('ffb');
@@ -12949,7 +13081,7 @@ function onSidebarEstateChange() {
     activeEstate    = newEstate;
     session.estate  = newEstate;
     saveSession(session);
-    if (session.company_id) { try { localStorage.setItem('port_location:' + session.company_id, newEstate); } catch(e) {} }
+    if (session.company_id) { try { oppLS.setItem('port_location:' + session.company_id, newEstate); } catch(e) {} }
 
     // Update the app title
     updateAppTitle(newEstate);
@@ -13665,6 +13797,7 @@ async function saveEditUser() {
 
 // ── Auto-resume session on page load ──────────────────────────────
 document.addEventListener('DOMContentLoaded', async () => {
+    await window.oppStoreReady; // Mantap: the phone's data (IndexedDB) is read before anything starts
     // Populate the Account Type select in the register form from the ROLES constant
     const regRoleEl = document.getElementById('regRole');
     if (regRoleEl) regRoleEl.innerHTML = buildRoleOptions('estate_user');
@@ -13674,7 +13807,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     renderPermissionCheckboxes();
     // Apply saved language preference regardless of login state
-    setLang(localStorage.getItem('opp_lang') || 'ms');
+    setLang(oppLS.getItem('opp_lang') || 'ms');
 
     // Sign-in from MJM Intranet: ?gw_token=… wins over any cached session
     // (so switching Intranet users works). See signInFromIntranet().
@@ -16011,12 +16144,12 @@ function populateChemFilters() {
             btn1.innerHTML = isCollapsed ? '&#8250;' : '&#8249;';
             btn1.title = isCollapsed ? 'Expand sidebar' : 'Collapse sidebar';
         }
-        try { localStorage.setItem('opp_sidebar_collapsed', isCollapsed ? '1' : '0'); } catch(e){}
+        try { oppLS.setItem('opp_sidebar_collapsed', isCollapsed ? '1' : '0'); } catch(e){}
     }
     // Restore the user's last collapse preference on page load (desktop only —
     // mobile always uses the slide-out overlay sidebar, never the collapsed rail)
     try {
-        if (localStorage.getItem('opp_sidebar_collapsed') === '1') {
+        if (oppLS.getItem('opp_sidebar_collapsed') === '1') {
             var layoutInit = document.getElementById('appLayout');
             var btnInit = document.getElementById('sidebarCollapseBtn');
             if (layoutInit) layoutInit.classList.add('sidebar-collapsed');
@@ -16314,7 +16447,7 @@ async function deleteRainfallTxn(id) {
 
     // Persist to localStorage
     const estateKey = STORAGE_KEYS.rainfallTxns + '::' + activeEstate;
-    localStorage.setItem(estateKey, JSON.stringify(rainfallTxns));
+    oppLS.setItem(estateKey, JSON.stringify(rainfallTxns));
 
     // Delete directly from Supabase by id — more reliable than diff-based sync
     try {
@@ -16371,7 +16504,7 @@ function renderRainfallTxns() {
         return true;
     }).sort(function(a, b) { return (b.date || '').localeCompare(a.date || ''); });
     if (!filtered.length) {
-        const d = window.I18N && window.I18N[localStorage.getItem('opp_lang') || 'ms'];
+        const d = window.I18N && window.I18N[oppLS.getItem('opp_lang') || 'ms'];
         const noData = (d && d.rf_no_data) || 'No rainfall records yet.';
         tbody.innerHTML = '<tr><td colspan="4" class="text-center text-gray-400 py-8">' + noData + '</td></tr>';
         return;
@@ -16401,7 +16534,7 @@ function renderRainfallTxns() {
 
 function showAddRainfallPanel() {
     document.getElementById('rfEditId').value = '';
-    const d = window.I18N && window.I18N[localStorage.getItem('opp_lang') || 'ms'];
+    const d = window.I18N && window.I18N[oppLS.getItem('opp_lang') || 'ms'];
     document.getElementById('rfFormTitle').textContent = (d && d.rf_add_title) || 'Add Rainfall Transaction';
     document.getElementById('rfListPanel').classList.add('hidden');
     document.getElementById('rfFormPanel').classList.remove('hidden');
@@ -16414,7 +16547,7 @@ function editRainfallTxn(id) {
     const r = rainfallTxns.find(x => String(x.id) === String(id));
     if (!r) return;
     document.getElementById('rfEditId').value = String(r.id);
-    const d = window.I18N && window.I18N[localStorage.getItem('opp_lang') || 'ms'];
+    const d = window.I18N && window.I18N[oppLS.getItem('opp_lang') || 'ms'];
     document.getElementById('rfFormTitle').textContent = (d && d.rf_edit_title) || 'Edit Rainfall Transaction';
     document.getElementById('rfDate').value = r.date;
     document.getElementById('rfMm').value   = r.mm;
@@ -16458,7 +16591,7 @@ function renderRainfallReport() {
     // Always reload from localStorage — fall back to session.estate if activeEstate is somehow unset
     const _rfEstate = activeEstate || ((loadSession() || {}).estate) || '';
     if (_rfEstate) {
-        const stored = localStorage.getItem(STORAGE_KEYS.rainfallTxns + '::' + _rfEstate);
+        const stored = oppLS.getItem(STORAGE_KEYS.rainfallTxns + '::' + _rfEstate);
         rainfallTxns = stored ? JSON.parse(stored) : [];
     }
 
@@ -16625,7 +16758,7 @@ function _doSaveMobileRainfallTxn(picture) {
     }
     btnSuccess(_mRfBtn, function() {
         if (_quotaMsg) alert(_quotaMsg);
-        var d = window.I18N && window.I18N[localStorage.getItem('opp_lang') || 'ms'];
+        var d = window.I18N && window.I18N[oppLS.getItem('opp_lang') || 'ms'];
         alert((d && d.rf_saved_ok) || 'Rainfall transaction saved!');
         cancelMobileRainfallForm();
         renderMobileRainfallList();
@@ -17072,14 +17205,14 @@ function deleteMobileRainfallRecord(id) {
     rainfallTxns = rainfallTxns.filter(function(r) { return String(r.id) !== String(id); });
     lastKnownIds.port_rainfall_txns = new Set(rainfallTxns.map(function(r) { return r.id; }));
     var estateKey = STORAGE_KEYS.rainfallTxns + '::' + activeEstate;
-    localStorage.setItem(estateKey, JSON.stringify(rainfallTxns));
+    oppLS.setItem(estateKey, JSON.stringify(rainfallTxns));
     supabaseClient.from('port_rainfall_txns').delete().eq('id', id)
         .then(function(res) {
             if (res.error) console.error('[Supabase] delete rainfall txn', res.error);
             // Re-apply deletion in case loadFromSupabase ran concurrently and restored the record
             rainfallTxns = rainfallTxns.filter(function(r) { return String(r.id) !== String(id); });
             lastKnownIds.port_rainfall_txns = new Set(rainfallTxns.map(function(r) { return r.id; }));
-            localStorage.setItem(estateKey, JSON.stringify(rainfallTxns));
+            oppLS.setItem(estateKey, JSON.stringify(rainfallTxns));
             renderMobileRainfallList();
         })
         .catch(function(err) { console.error('[Supabase] delete rainfall txn', err); });
@@ -17112,7 +17245,7 @@ function renderRainfallSummary() {
 
     // Reload from localStorage
     if (activeEstate) {
-        const stored = localStorage.getItem(STORAGE_KEYS.rainfallTxns + '::' + activeEstate);
+        const stored = oppLS.getItem(STORAGE_KEYS.rainfallTxns + '::' + activeEstate);
         rainfallTxns = stored ? JSON.parse(stored) : [];
     }
 
@@ -17258,7 +17391,7 @@ function renderToolsStockSummary() {
     if (!Array.isArray(_items)) _items = [];
     var toolItems = _items.filter(function(i) { return i.category === 'Tools'; });
     if (!toolItems.length) { el.innerHTML = ''; return; }
-    var d = (window.I18N && window.I18N[localStorage.getItem('opp_lang') || 'ms']) || {};
+    var d = (window.I18N && window.I18N[oppLS.getItem('opp_lang') || 'ms']) || {};
     var cards = toolItems.map(function(item) {
         var bal = calcToolsBalance(item.name);
         var isLow = bal <= 0;
@@ -17341,7 +17474,7 @@ function renderToolsTxns() {
     rebuildToolsItemDropdown();
     var body = document.getElementById('toolsTxnTableBody');
     if (!body) return;
-    var d = (window.I18N && window.I18N[localStorage.getItem('opp_lang') || 'ms']) || {};
+    var d = (window.I18N && window.I18N[oppLS.getItem('opp_lang') || 'ms']) || {};
     var typeFilter   = (document.getElementById('toolsFilterType')   || {}).value || '';
     var itemFilter   = (document.getElementById('toolsFilterItem')   || {}).value || '';
     var workerFilter = (document.getElementById('toolsFilterWorker') || {}).value || '';
@@ -17428,11 +17561,11 @@ function showToolsTxnForm(editId) {
     var recHead   = document.getElementById('toolsRecMobileHeading');
     if (cancelBtn) cancelBtn.style.display = '';
     if (totalWrap) totalWrap.style.display = 'none';
-    if (saveBtn)   { var _d2 = (window.I18N && window.I18N[localStorage.getItem('opp_lang') || 'ms']) || {}; saveBtn.textContent = _d2.btn_save || 'Save'; }
+    if (saveBtn)   { var _d2 = (window.I18N && window.I18N[oppLS.getItem('opp_lang') || 'ms']) || {}; saveBtn.textContent = _d2.btn_save || 'Save'; }
     if (mobileHdr) mobileHdr.style.display = 'none';
     if (recHead)   recHead.style.display   = 'none';
     document.body.classList.remove('tools-recording');
-    var d = (window.I18N && window.I18N[localStorage.getItem('opp_lang') || 'ms']) || {};
+    var d = (window.I18N && window.I18N[oppLS.getItem('opp_lang') || 'ms']) || {};
     rebuildToolsItemDropdown();
     if (editId) {
         document.getElementById('toolsTxnFormTitle').textContent = d.tools_form_edit_title || 'Edit Tools Transaction';
@@ -17595,9 +17728,9 @@ function deleteToolsTxn(id) {
     if (!confirm('Delete this tools transaction?')) return;
     var tombKey = 'opp_deleted_txn_ids::' + (activeEstate || '');
     try {
-        var tombSet = new Set(JSON.parse(localStorage.getItem(tombKey) || '[]'));
+        var tombSet = new Set(JSON.parse(oppLS.getItem(tombKey) || '[]'));
         tombSet.add(String(id));
-        localStorage.setItem(tombKey, JSON.stringify([...tombSet]));
+        oppLS.setItem(tombKey, JSON.stringify([...tombSet]));
     } catch(e) {}
     transactions = transactions.filter(function(t) { return String(t.id) !== String(id); });
     save(STORAGE_KEYS.transactions, transactions);
@@ -17816,7 +17949,7 @@ function switchToolsTab(tab) {
     var recBtn   = document.getElementById('toolsTabRecBtn');
     var title    = document.getElementById('toolsSectionTitle');
     var subtitle = document.getElementById('toolsSectionSubtitle');
-    var dict = (window.I18N && window.I18N[localStorage.getItem('opp_lang') || 'ms']) || {};
+    var dict = (window.I18N && window.I18N[oppLS.getItem('opp_lang') || 'ms']) || {};
     if (tab === 'rec') {
         if (txnPanel) txnPanel.style.display = 'none';
         if (recPanel) recPanel.style.display = '';
@@ -18050,9 +18183,9 @@ function mobileDeleteToolsTxnMobile(id) {
     if (!confirm(_confirmMsgT)) return;
     var tombKey = 'opp_deleted_txn_ids::' + (typeof activeEstate !== 'undefined' ? activeEstate : '');
     try {
-        var tombSet = new Set(JSON.parse(localStorage.getItem(tombKey) || '[]'));
+        var tombSet = new Set(JSON.parse(oppLS.getItem(tombKey) || '[]'));
         tombSet.add(String(id));
-        localStorage.setItem(tombKey, JSON.stringify([...tombSet]));
+        oppLS.setItem(tombKey, JSON.stringify([...tombSet]));
     } catch(e) {}
     transactions = transactions.filter(function(t) { return String(t.id) !== String(id); });
     save(STORAGE_KEYS.transactions, transactions);
@@ -18462,7 +18595,7 @@ function mgmtReportFigures(estate, ym) {
     // refreshAll fires), then fall back to the in-memory rainfallTxns global as a last resort.
     const _rfData = (() => {
         try {
-            const lsData = JSON.parse(localStorage.getItem('port_rainfall_txns::' + estate));
+            const lsData = JSON.parse(oppLS.getItem('port_rainfall_txns::' + estate));
             if (Array.isArray(lsData) && lsData.length > 0) return lsData;
         } catch (e) {}
         return (typeof rainfallTxns !== 'undefined') ? rainfallTxns : [];
@@ -19699,7 +19832,7 @@ function renderMantapBar(estates, current) {
     prof.textContent = ((sess.name || sess.email || '?').trim().charAt(0) || '?').toUpperCase();
     prof.title = sess.name || '';
     var co = sess.company_name || '';
-    if (!co) { try { co = localStorage.getItem('port_company') || ''; } catch (e) {} }
+    if (!co) { try { co = oppLS.getItem('port_company') || ''; } catch (e) {} }
     document.getElementById('mbarCo').textContent = co || '—';
     var sel = document.getElementById('mbarLoc');
     var list = Array.isArray(estates) ? estates : [];
@@ -19759,7 +19892,7 @@ function switchTopCompany(id) {
     var c = companies.find(function(x) { return x.id === id; });
     if (!c || (sess.company_id && c.id === sess.company_id)) return;
     // Mirror estate/index.html: save shared keys then reload (clean state for new company)
-    try { localStorage.setItem('port_company_id', c.id); localStorage.setItem('port_company', c.name); } catch(e) {}
+    try { oppLS.setItem('port_company_id', c.id); oppLS.setItem('port_company', c.name); } catch(e) {}
     var sw = document.createElement('div');
     sw.style.cssText = 'position:fixed;inset:0;z-index:9999;display:grid;place-items:center;background:rgba(248,250,252,.92);backdrop-filter:blur(6px);font-family:Inter,sans-serif;font-weight:600;color:#14532D;font-size:15px;';
     sw.textContent = 'Switching to ' + c.name + '…';

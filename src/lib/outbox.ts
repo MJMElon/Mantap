@@ -63,7 +63,8 @@ export type Job = {
 
 /** step(key, fn): runs fn once; its result is kept on the job, so a later retry skips it. */
 export type Step = <T>(key: string, fn: () => Promise<T>) => Promise<T>;
-export type Handler = (job: Job, step: Step) => Promise<void>;
+/** Sends one job. Whatever it returns is kept a moment for sendNow (e.g. the case the server made). */
+export type Handler = (job: Job, step: Step) => Promise<unknown>;
 
 const DB = 'mantap-outbox';
 const STORE = 'jobs';
@@ -119,12 +120,32 @@ export function onJob(app: string, kind: string, fn: Handler) {
   handlers.set(app + ':' + kind, fn);
 }
 
-const draining = new Set<string>();
+// One send at a time per app: a second call waits for the one running, then runs itself (it then
+// usually finds nothing left). Two at once would both read the same jobs and send them twice.
+const chains = new Map<string, Promise<unknown>>();
+const results = new Map<string, unknown>(); // job id → what its handler returned (read by sendNow)
+// A send that never answers (one bar of signal) must not hold every later send for ever. The job's
+// client_uid makes a retry of one that did land harmless.
+const JOB_TIMEOUT_MS = 90_000;
+function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout>;
+  return Promise.race([p.finally(() => clearTimeout(timer)), new Promise<T>((_, no) => { timer = setTimeout(() => no(new Error('timeout: no answer from the server')), ms); })]);
+}
+const lastSyncKey = (app: string) => 'mantap-last-sync:' + app;
+/** When everything waiting for this app was last sent (ms), or 0. */
+export const lastSync = (app: string) => Number(localStorage.getItem(lastSyncKey(app)) || 0);
+
 /** Sends what is waiting, oldest first. Stops at the first "no signal". Returns how many were sent. */
-export async function sendWaiting(app: string, opts: { retryRefused?: boolean } = {}): Promise<number> {
-  if (draining.has(app) || navigator.onLine === false) return 0;
-  draining.add(app);
-  let sent = 0;
+export function sendWaiting(app: string, opts: { retryRefused?: boolean } = {}): Promise<number> {
+  const run = () => drain(app, opts);
+  const next = (chains.get(app) || Promise.resolve()).then(run, run);
+  chains.set(app, next.catch(() => {}));
+  return next;
+}
+
+async function drain(app: string, opts: { retryRefused?: boolean }): Promise<number> {
+  if (navigator.onLine === false) return 0;
+  let sent = 0, stopped = false;
   try {
     for (const job of await listJobs(app)) {
       if (job.error && !opts.retryRefused) continue;
@@ -138,7 +159,7 @@ export async function sendWaiting(app: string, opts: { retryRefused?: boolean } 
         return out;
       };
       try {
-        await fn(job, step);
+        results.set(job.id, await withTimeout(fn(job, step), JOB_TIMEOUT_MS));
         await tx('readwrite', (s) => s.delete(job.id));
         sent++;
         changed();
@@ -147,6 +168,7 @@ export async function sendWaiting(app: string, opts: { retryRefused?: boolean } 
         const server = servers.get(app);
         if (server ? await noSignal(e, server) : looksOffline(e)) {
           await putJob(job);
+          stopped = true;
           break; // still no signal: try again later
         }
         job.error = e instanceof Error ? e.message : String((e as { message?: string })?.message ?? e);
@@ -154,10 +176,26 @@ export async function sendWaiting(app: string, opts: { retryRefused?: boolean } 
         changed();
       }
     }
-  } finally {
-    draining.delete(app);
+  } catch { stopped = true; }
+  if (!stopped) {
+    const left = (await listJobs(app).catch(() => [])).filter((j) => !j.error).length;
+    if (!left) try { localStorage.setItem(lastSyncKey(app), String(Date.now())); } catch { /* full */ }
   }
   return sent;
+}
+
+/**
+ * Save path for a form: the job is already in the outbox; try to send it now.
+ * sent → the server has it (result: what the handler returned); queued → kept on this phone
+ * (no signal), sent by itself later; refused → the server said no (the job is taken out again,
+ * so the form can be corrected and saved again).
+ */
+export async function sendNow(app: string, id: string): Promise<{ state: 'sent' | 'queued' | 'refused'; result?: unknown; error?: string; job?: Job }> {
+  await sendWaiting(app).catch(() => 0);
+  const job = (await listJobs(app).catch(() => [])).find((j) => j.id === id);
+  if (!job) { const result = results.get(id); results.delete(id); return { state: 'sent', result }; }
+  if (job.error) { await removeJob(id); return { state: 'refused', error: job.error, job }; }
+  return { state: 'queued', job };
 }
 
 /** Sends waiting forms now, when the signal comes back, and every minute. */

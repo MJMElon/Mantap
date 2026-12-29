@@ -17482,13 +17482,14 @@ function _toolsAddOutRow(name, qty) {
     row.innerHTML =
         '<div style="display:flex;gap:8px;align-items:center;">' +
             '<select class="tools-out-item" style="flex:1;min-width:0;' + fs + '"></select>' +
-            '<input type="number" class="tools-out-qty" min="1" step="1" inputmode="numeric" placeholder="0" style="width:72px;flex-shrink:0;text-align:center;' + fs + 'padding:10px 6px;" />' +
+            '<input type="number" class="tools-out-qty" min="1" step="1" inputmode="numeric" placeholder="0" style="width:60px;flex-shrink:0;text-align:center;' + fs + 'padding:10px 4px;" />' +
+            '<span class="tools-out-unit" style="width:40px;flex-shrink:0;font-size:12px;color:#64748B;font-family:Inter,sans-serif;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"></span>' +
             '<button type="button" class="tools-out-del" style="width:38px;height:42px;flex-shrink:0;border-radius:9px;border:1px solid #FECACA;background:#FEF2F2;color:#DC2626;font-size:16px;font-weight:700;cursor:pointer;-webkit-tap-highlight-color:transparent;">&#10005;</button>' +
         '</div>' +
         '<div class="tools-out-bal" style="font-size:12px;font-weight:600;margin:5px 0 0 2px;min-height:16px;font-family:Inter,sans-serif;"></div>';
     var sel = row.querySelector('.tools-out-item'), q = row.querySelector('.tools-out-qty');
     if (name) sel.dataset.name = name;
-    if (qty) q.value = qty;
+    q.value = qty || 1; // a new row starts at 1; the user changes it if needed
     sel.onchange = function() {
         sel.dataset.name = sel.value;
         if (sel.value && !(parseFloat(q.value) > 0)) q.value = 1;
@@ -17516,7 +17517,7 @@ function _toolsRefreshOutRows() {
     var rows = Array.prototype.slice.call(box.querySelectorAll('.tools-out-row'));
     var chosen = rows.map(function(r) { return r.querySelector('.tools-out-item').dataset.name || ''; });
     rows.forEach(function(r, i) {
-        var sel = r.querySelector('.tools-out-item'), q = r.querySelector('.tools-out-qty'), balEl = r.querySelector('.tools-out-bal');
+        var sel = r.querySelector('.tools-out-item'), q = r.querySelector('.tools-out-qty'), balEl = r.querySelector('.tools-out-bal'), unitEl = r.querySelector('.tools-out-unit');
         var mine = chosen[i];
         // A tool already chosen in another row is not offered again
         var names = list.map(function(it) { return it.name; }).filter(function(n) { return n === mine || chosen.indexOf(n) === -1; });
@@ -17526,6 +17527,8 @@ function _toolsRefreshOutRows() {
         names.forEach(function(n) { var o = document.createElement('option'); o.value = n; o.textContent = n; sel.appendChild(o); });
         sel.value = mine;
         sel.style.color = mine ? '#0F172A' : '#9CA3AF';
+        var it0 = mine ? (list.find(function(x) { return x.name === mine; }) || {}) : {};
+        if (unitEl) { unitEl.textContent = it0.unit || ''; unitEl.title = it0.unit || ''; } // the tool's unit beside Kuantiti
         if (!mine) { balEl.textContent = ''; q.style.borderColor = '#86EFAC'; q.style.background = '#fff'; return; }
         var it = list.find(function(x) { return x.name === mine; }) || {};
         var bal = _toolsAvailable(mine), over = (parseFloat(q.value) || 0) > bal;

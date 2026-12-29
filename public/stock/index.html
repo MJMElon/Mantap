@@ -17572,7 +17572,7 @@ function showToolsTxnForm(editId) {
         document.getElementById('toolsTxnEditId').value = editId;
         var txn = transactions.find(function(t) { return String(t.id) === String(editId); });
         if (txn) {
-            document.getElementById('toolsTxnDate').value   = txn.date   || '';
+            _setToolsTxnDate(txn.date || '');
             document.getElementById('toolsTxnWorker').value = txn.remarks || '';
             selectToolsTxnType(txn.type || 'Out Store');
             if (txn.type === 'In Store') {
@@ -17592,8 +17592,7 @@ function showToolsTxnForm(editId) {
     } else {
         document.getElementById('toolsTxnFormTitle').textContent = d.tools_form_add_title || 'Add Tools Transaction';
         document.getElementById('toolsTxnEditId').value = '';
-        var dateEl = document.getElementById('toolsTxnDate');
-        if (!dateEl.value) dateEl.valueAsDate = new Date();
+        _setToolsTxnDate('today'); // a new entry starts at today (the phone's own date), as on the Baja form
         document.getElementById('toolsTxnWorker').value = '';
         selectToolsTxnType('Out Store');
         document.querySelectorAll('.tools-item-chk').forEach(function(chk) { chk.checked = false; });
@@ -17603,6 +17602,24 @@ function showToolsTxnForm(editId) {
         if (inQtyNew) inQtyNew.value = 1;
         clearToolsTxnPicture();
     }
+}
+
+// Tools Tarikh: the same pop-up calendar as the Baja / Racun / Anak Sawit form (dd/mm/yyyy,
+// same box); the field itself still holds YYYY-MM-DD, so saving is unchanged
+var _toolsDateFlatpickr = null;
+function _setToolsTxnDate(v) {
+    var el = document.getElementById('toolsTxnDate');
+    if (!el) return;
+    if (!_toolsDateFlatpickr && typeof flatpickr !== 'undefined') {
+        try {
+            _toolsDateFlatpickr = flatpickr(el, { disableMobile: true, dateFormat: 'Y-m-d', altInput: true, altFormat: 'd/m/Y' });
+            var alt = _toolsDateFlatpickr.altInput;
+            if (alt) alt.style.cssText = 'width:100%;border:1.5px solid #86EFAC;border-radius:9px;padding:10px 12px;font-size:15px;font-family:Inter,sans-serif;color:#0F172A;background:#fff;outline:none;';
+        } catch (e) { _toolsDateFlatpickr = null; /* calendar unavailable: the phone's own date picker is used */ }
+    }
+    if (_toolsDateFlatpickr) { if (v) _toolsDateFlatpickr.setDate(v, true); else _toolsDateFlatpickr.clear(); return; }
+    if (v === 'today') { var n = new Date(); v = n.getFullYear() + '-' + String(n.getMonth() + 1).padStart(2, '0') + '-' + String(n.getDate()).padStart(2, '0'); }
+    el.value = v;
 }
 
 function cancelToolsTxnForm() {

@@ -18015,7 +18015,17 @@ function saveToolsTransaction() {
             }
             save(STORAGE_KEYS.transactions, transactions);
             refreshAll();
-            btnSuccess(btn, function() { cancelToolsTxnForm(); });
+            // Phone, new entry (Peralatan → Masuk / Keluar Stor): open a fresh form of the same kind
+            // for the next entry, instead of the computer Tools page. Editing still goes back as before.
+            var _phoneNew = !editId && document.body.classList.contains('tools-recording') && !document.body.classList.contains('tools-edit-modal');
+            btnSuccess(btn, function() {
+                if (_phoneNew && typeof openToolsCatWithType === 'function') {
+                    openToolsCatWithType(type === 'In Store' ? 'In' : 'Out');
+                    try { window.scrollTo(0, 0); var _sc = document.querySelector('.main-content, main'); if (_sc) _sc.scrollTop = 0; } catch (_e) {}
+                } else {
+                    cancelToolsTxnForm();
+                }
+            });
         } catch(e) {
             btnDone(btn);
             alert('Error saving transaction: ' + e.message);

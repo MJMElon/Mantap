@@ -71,7 +71,7 @@ export function DailyUpdate({ worker, company, location, hasRain, hasMachinery }
           <div className="fpop-bg" onClick={close} />
           <div className={`fpop${above ? ' up' : ' down'}`} style={{ left, ...anchor, width: W, maxHeight: H }} onClick={(e) => e.stopPropagation()}>
             <div className="daily-head">
-              {view !== 'list' ? <button type="button" className="fpop-back" aria-label={t('back')} onClick={() => setView('list')}>‹</button> : <span />}
+              {view !== 'list' ? <button type="button" className="fpop-back" aria-label={t('back')} onClick={() => setView('list')}><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="#1F2937" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" /></svg></button> : <span />}
               <b>{title}</b>
               <button type="button" aria-label={t('close')} onClick={close}>✕</button>
             </div>

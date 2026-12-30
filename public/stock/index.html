@@ -157,6 +157,10 @@
 
         /* Home card grid */
         .home-card-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:20px}
+        /* Page-header back button: round white button with a thin arrow */
+        .mtp-back-btn{position:absolute;left:14px;width:38px;height:38px;padding:0;border:0;border-radius:50%;background:#fff;box-shadow:0 2px 10px rgba(15,23,42,.12),0 0 0 1px rgba(15,23,42,.05);display:flex;align-items:center;justify-content:center;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:transform .1s,background .1s}
+        .mtp-back-btn:active{transform:scale(.94);background:#F1F5F9}
+        .mtp-back-btn svg{display:block}
         .tools-issue-opt{display:flex;gap:10px;align-items:flex-start;border:1.5px solid #E2E8F0;border-radius:10px;padding:11px 12px;margin-bottom:8px;background:#F8FAFC;cursor:pointer;font-family:Inter,sans-serif;-webkit-tap-highlight-color:transparent}
         .tools-issue-opt input{width:18px;height:18px;accent-color:#16A34A;margin-top:1px;flex-shrink:0}
         .tools-issue-opt .tio-t{display:block;font-size:14px;font-weight:600;color:#1F2937}
@@ -2067,7 +2071,7 @@ var APP_BUILD = '20261215-136';
             <div style="min-height:100vh;background:linear-gradient(160deg,#F0FDF4 0%,#E8F5E9 40%,#F8FAFC 100%);padding-bottom:48px;">
                 <!-- Header -->
                 <div style="background:#fff;border-bottom:1px solid #E2E8F0;padding:12px 20px;display:flex;align-items:center;justify-content:center;position:sticky;top:0;z-index:10;">
-                    <button onclick="navToSection('estate_hub')" style="position:absolute;left:16px;background:none;border:none;cursor:pointer;font-size:26px;color:#374151;line-height:1;padding:0 8px;-webkit-tap-highlight-color:transparent;">&#8249;</button>
+                    <button onclick="navToSection('estate_hub')" class="mtp-back-btn" aria-label="Back"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="#1F2937" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
                     <h2 style="font-size:17px;font-weight:800;color:#0F172A;font-family:Inter,sans-serif;margin:0;text-align:center;" data-i18n="mobile_stok_header">&#128230; Stok</h2>
                 </div>
                 <!-- 2×2 category cards -->
@@ -3134,7 +3138,7 @@ var APP_BUILD = '20261215-136';
             <div style="min-height:100vh;background:#F8FAFC;padding-bottom:80px;">
                 <!-- Header -->
                 <div style="background:#fff;border-bottom:1px solid #E2E8F0;padding:12px 20px;display:flex;align-items:center;justify-content:center;position:sticky;top:0;z-index:10;">
-                    <button id="estateCatBackBtn" onclick="mtpCatBack('estateCatCardGrid', showEstateCatCardGrid)" style="position:absolute;left:16px;background:none;border:none;cursor:pointer;font-size:24px;color:#374151;font-family:Inter,sans-serif;line-height:1;padding:0 8px;">‹</button>
+                    <button id="estateCatBackBtn" onclick="mtpCatBack('estateCatCardGrid', showEstateCatCardGrid)" class="mtp-back-btn" aria-label="Back"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="#1F2937" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
                     <h2 id="estateCatTitle" style="font-size:17px;font-weight:800;color:#0F172A;font-family:Inter,sans-serif;margin:0;text-align:center;">Baja</h2>
                 </div>
                 <!-- Card Grid Menu -->
@@ -3196,7 +3200,7 @@ var APP_BUILD = '20261215-136';
             <div style="min-height:100vh;background:#F8FAFC;padding-bottom:80px;">
                 <!-- Header -->
                 <div style="background:#fff;border-bottom:1px solid #E2E8F0;padding:12px 20px;display:flex;align-items:center;justify-content:center;position:sticky;top:0;z-index:10;">
-                    <button id="toolsCatBackBtn" onclick="mtpCatBack('toolsCatCardGrid', showToolsCatCardGrid)" style="position:absolute;left:16px;background:none;border:none;cursor:pointer;font-size:24px;color:#374151;font-family:Inter,sans-serif;line-height:1;padding:0 8px;">&#8249;</button>
+                    <button id="toolsCatBackBtn" onclick="mtpCatBack('toolsCatCardGrid', showToolsCatCardGrid)" class="mtp-back-btn" aria-label="Back"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="#1F2937" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
                     <h2 id="toolsCatTitle" style="font-size:17px;font-weight:800;color:#0F172A;font-family:Inter,sans-serif;margin:0;text-align:center;">Peralatan</h2>
                 </div>
                 <!-- Card Grid Menu -->
@@ -3260,9 +3264,9 @@ var APP_BUILD = '20261215-136';
                 <!-- Header -->
                 <div style="background:#fff;border-bottom:1px solid #E2E8F0;padding:12px 20px;display:flex;align-items:center;justify-content:center;position:sticky;top:0;z-index:10;">
                     <!-- Back to hub (shown on card grid) -->
-                    <button id="mobileRfHubBackBtn" onclick="navToSection('estate_hub')" style="position:absolute;left:16px;background:none;border:none;cursor:pointer;font-size:26px;color:#374151;font-family:Inter,sans-serif;line-height:1;padding:0 8px;-webkit-tap-highlight-color:transparent;">&#8249;</button>
+                    <button id="mobileRfHubBackBtn" onclick="navToSection('estate_hub')" class="mtp-back-btn" aria-label="Back"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="#1F2937" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
                     <!-- Back to card grid (shown inside sub-panes) -->
-                    <button id="mobileRfBackBtn" onclick="showMobileRainfallCardGrid()" style="display:none;position:absolute;left:16px;background:none;border:none;cursor:pointer;font-size:26px;color:#374151;font-family:Inter,sans-serif;line-height:1;padding:0 8px;-webkit-tap-highlight-color:transparent;">&#8249;</button>
+                    <button id="mobileRfBackBtn" onclick="showMobileRainfallCardGrid()" class="mtp-back-btn" aria-label="Back" style="display:none;"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="#1F2937" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
                     <h2 style="font-size:17px;font-weight:800;color:#0F172A;font-family:Inter,sans-serif;margin:0;text-align:center;" data-i18n="mobile_rf_header">&#127783;&#65039; Hujan</h2>
                 </div>
                 <!-- Card Grid Menu -->
@@ -3343,7 +3347,7 @@ var APP_BUILD = '20261215-136';
         <section id="fertrecord" class="page-section">
             <!-- Mobile back header (estate-mobile only) -->
             <div class="mobile-page-header">
-                <button onclick="navToSection('estate_category')" style="position:absolute;left:16px;background:none;border:none;cursor:pointer;font-size:24px;color:#374151;font-family:Inter,sans-serif;line-height:1;padding:0 8px;">‹</button>
+                <button onclick="navToSection('estate_category')" class="mtp-back-btn" aria-label="Back"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="#1F2937" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
                 <h2 style="font-size:17px;font-weight:800;color:#0F172A;font-family:Inter,sans-serif;margin:0;text-align:center;" data-i18n="mrec_tab_fert">Rekod Pengeluaran Baja</h2>
             </div>
             <!-- Mobile record tab strip (estate-mobile only) -->
@@ -3390,7 +3394,7 @@ var APP_BUILD = '20261215-136';
         <section id="chemrecord" class="page-section">
             <!-- Mobile back header (estate-mobile only) -->
             <div class="mobile-page-header">
-                <button onclick="navToSection('estate_category')" style="position:absolute;left:16px;background:none;border:none;cursor:pointer;font-size:24px;color:#374151;font-family:Inter,sans-serif;line-height:1;padding:0 8px;">‹</button>
+                <button onclick="navToSection('estate_category')" class="mtp-back-btn" aria-label="Back"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="#1F2937" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
                 <h2 style="font-size:17px;font-weight:800;color:#0F172A;font-family:Inter,sans-serif;margin:0;text-align:center;" data-i18n="mrec_tab_chem">Rekod Penggunaan Racun</h2>
             </div>
             <!-- Mobile record tab strip (estate-mobile only) -->
@@ -3437,7 +3441,7 @@ var APP_BUILD = '20261215-136';
         <section id="plantrecord" class="page-section">
             <!-- Mobile back header (estate-mobile only) -->
             <div class="mobile-page-header">
-                <button onclick="navToSection('estate_category')" style="position:absolute;left:16px;background:none;border:none;cursor:pointer;font-size:24px;color:#374151;font-family:Inter,sans-serif;line-height:1;padding:0 8px;">‹</button>
+                <button onclick="navToSection('estate_category')" class="mtp-back-btn" aria-label="Back"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="#1F2937" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
                 <h2 style="font-size:17px;font-weight:800;color:#0F172A;font-family:Inter,sans-serif;margin:0;text-align:center;" data-i18n="mrec_tab_plant">Rekod Penanaman Bibit</h2>
             </div>
             <!-- Mobile record tab strip (estate-mobile only) -->
@@ -3607,7 +3611,7 @@ var APP_BUILD = '20261215-136';
         <section id="rainfallreport" class="page-section">
             <!-- Mobile back header (estate-mobile only) -->
             <div class="mobile-page-header">
-                <button onclick="navToSection('mobile_rainfall')" style="position:absolute;left:16px;background:none;border:none;cursor:pointer;font-size:24px;color:#374151;font-family:Inter,sans-serif;line-height:1;padding:0 8px;">&#8249;</button>
+                <button onclick="navToSection('mobile_rainfall')" class="mtp-back-btn" aria-label="Back"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="#1F2937" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
                 <h2 style="font-size:17px;font-weight:800;color:#0F172A;font-family:Inter,sans-serif;margin:0;text-align:center;" data-i18n="tab_rainfall_report">Rekod Hujan Bulanan</h2>
             </div>
             <div class="htab-bar">
@@ -3665,7 +3669,7 @@ var APP_BUILD = '20261215-136';
         <section id="tools" class="page-section">
             <!-- Mobile sticky header — shown only when accessed from Peralatan mobile card -->
             <div id="toolsMobilePageHeader" style="display:none;align-items:center;justify-content:center;background:#fff;border-bottom:1px solid #E2E8F0;padding:16px 20px;position:sticky;top:0;z-index:10;">
-                <button onclick="navToSection('tools_mobile_cat')" style="position:absolute;left:16px;background:none;border:none;cursor:pointer;font-size:24px;color:#374151;font-family:Inter,sans-serif;line-height:1;padding:0 8px;">&#8249;</button>
+                <button onclick="navToSection('tools_mobile_cat')" class="mtp-back-btn" aria-label="Back"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="#1F2937" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
                 <h2 style="font-size:17px;font-weight:800;color:#0F172A;font-family:Inter,sans-serif;margin:0;text-align:center;" data-i18n="hub_peralatan">Peralatan</h2>
             </div>
             <div id="toolsTabBar" class="htab-bar">

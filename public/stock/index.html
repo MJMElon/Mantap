@@ -161,6 +161,7 @@
         .mtp-back-btn{position:absolute;left:14px;width:38px;height:38px;padding:0;border:0;border-radius:50%;background:#fff;box-shadow:0 2px 10px rgba(15,23,42,.12),0 0 0 1px rgba(15,23,42,.05);display:flex;align-items:center;justify-content:center;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:transform .1s,background .1s}
         .mtp-back-btn:active{transform:scale(.94);background:#F1F5F9}
         .mtp-back-btn svg{display:block}
+        .mtp-back-btn.mtp-back-inline{position:relative;left:auto;margin:2px 0 10px}
         .tools-issue-opt{display:flex;gap:10px;align-items:flex-start;border:1.5px solid #E2E8F0;border-radius:10px;padding:11px 12px;margin-bottom:8px;background:#F8FAFC;cursor:pointer;font-family:Inter,sans-serif;-webkit-tap-highlight-color:transparent}
         .tools-issue-opt input{width:18px;height:18px;accent-color:#16A34A;margin-top:1px;flex-shrink:0}
         .tools-issue-opt .tio-t{display:block;font-size:14px;font-weight:600;color:#1F2937}
@@ -2128,8 +2129,7 @@ var APP_BUILD = '20261215-136';
                 <h3 class="text-xl font-bold mb-4" data-i18n="txn_form_title">Record Stock Movement</h3>
                 <form id="txnForm" class="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div id="txnCatFlowTitle" style="display:none;grid-column:1/-1;">
-                        <button type="button" onclick="navToEstateCategory(activeMobileCategory)"
-                            style="background:none;border:none;cursor:pointer;padding:0 0 10px;font-size:22px;color:#374151;line-height:1;-webkit-tap-highlight-color:transparent;">‹</button>
+                        <button type="button" onclick="navToEstateCategory(activeMobileCategory)" class="mtp-back-btn mtp-back-inline" aria-label="Back"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="#1F2937" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
                         <div style="background:linear-gradient(135deg,#f0fdf4,#dcfce7);border-radius:12px;padding:14px 16px;border-left:4px solid #16a34a;">
                             <div id="txnCatFlowTitleText" style="font-size:16px;font-weight:800;color:#166534;font-family:Inter,sans-serif;"></div>
                         </div>
@@ -3548,7 +3548,7 @@ var APP_BUILD = '20261215-136';
             <div id="rfFormPanel" class="hidden">
                 <div class="bg-white p-6 rounded-xl shadow" style="max-width:600px;">
                     <div style="display:flex;align-items:center;gap:12px;margin-bottom:20px;">
-                        <button onclick="cancelAddRainfall()" style="padding:6px 14px;border-radius:8px;border:1px solid #BFDBFE;background:#EFF6FF;color:#1e40af;font-size:13px;font-weight:600;cursor:pointer;font-family:Inter,sans-serif;">&#8592; Back</button>
+                        <button type="button" onclick="cancelAddRainfall()" class="mtp-back-btn mtp-back-inline" aria-label="Back"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="#1F2937" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
                         <h3 class="text-xl font-bold" id="rfFormTitle" data-i18n="rf_add_title">Add Rainfall Transaction</h3>
                         <input type="hidden" id="rfEditId" value="" />
                     </div>
@@ -3739,15 +3739,14 @@ var APP_BUILD = '20261215-136';
             <div id="toolsTxnFormPanel" class="hidden">
                 <div class="bg-white p-6 rounded-xl shadow" style="max-width:600px;">
                     <div id="toolsFormHeader" style="display:flex;align-items:center;gap:12px;margin-bottom:20px;">
-                        <button onclick="cancelToolsTxnForm()" style="padding:6px 14px;border-radius:8px;border:1px solid #BBF7D0;background:#F0FDF4;color:#166534;font-size:13px;font-weight:600;cursor:pointer;font-family:Inter,sans-serif;">&#8592; Back</button>
+                        <button type="button" onclick="cancelToolsTxnForm()" class="mtp-back-btn mtp-back-inline" aria-label="Back"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="#1F2937" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
                         <h3 class="text-xl font-bold" id="toolsTxnFormTitle" data-i18n="tools_form_add_title">Add Tools Transaction</h3>
                         <input type="hidden" id="toolsTxnEditId" value="" />
                     </div>
                     <div class="grid grid-cols-1 gap-5 mb-4">
                         <!-- Mobile category flow title (shown when opened from Peralatan card) -->
                         <div id="toolsCatFlowTitle" style="display:none;">
-                            <button type="button" onclick="navToSection('tools_mobile_cat')"
-                                style="background:none;border:none;cursor:pointer;padding:0 0 10px;font-size:22px;color:#374151;line-height:1;-webkit-tap-highlight-color:transparent;">&#8249;</button>
+                            <button type="button" onclick="navToSection('tools_mobile_cat')" class="mtp-back-btn mtp-back-inline" aria-label="Back"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="#1F2937" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
                             <div style="background:linear-gradient(135deg,#f0fdf4,#dcfce7);border-radius:12px;padding:14px 16px;border-left:4px solid #16a34a;">
                                 <div id="toolsCatFlowTitleText" style="font-size:16px;font-weight:800;color:#166534;font-family:Inter,sans-serif;"></div>
                             </div>
@@ -4472,7 +4471,7 @@ var APP_BUILD = '20261215-136';
                 <div id="addItemPanel" class="hidden">
                     <div class="bg-white p-6 rounded-xl shadow" style="max-width:680px;">
                         <div style="display:flex;align-items:center;gap:12px;margin-bottom:20px;">
-                            <button onclick="cancelEditItem()" style="padding:6px 14px;border-radius:8px;border:1px solid #D1FAE5;background:#F0FDF4;color:#1B5E20;font-size:13px;font-weight:600;cursor:pointer;font-family:Inter,sans-serif;">← Back</button>
+                            <button type="button" onclick="cancelEditItem()" class="mtp-back-btn mtp-back-inline" aria-label="Back"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="#1F2937" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
                             <h3 class="text-xl font-bold" id="itemFormTitle">Add New Item</h3>
                         </div>
                         <form id="itemForm" class="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -4565,7 +4564,7 @@ var APP_BUILD = '20261215-136';
                 <div id="mrFormPanel" class="hidden">
                     <div class="bg-white p-6 rounded-xl shadow" style="max-width:680px;">
                         <div style="display:flex;align-items:center;gap:12px;margin-bottom:20px;">
-                            <button onclick="cancelEditRound()" style="padding:6px 14px;border-radius:8px;border:1px solid #D1FAE5;background:#F0FDF4;color:#1B5E20;font-size:13px;font-weight:600;cursor:pointer;font-family:Inter,sans-serif;">← Back</button>
+                            <button type="button" onclick="cancelEditRound()" class="mtp-back-btn mtp-back-inline" aria-label="Back"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="#1F2937" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
                             <h3 class="text-xl font-bold" id="mrFormTitle">Add Manuring Round</h3>
                         </div>
                         <p class="text-sm text-green-700 mb-4">Define manuring rounds. When fertilizer stock is issued (Out), the user links it to a round + block.</p>
@@ -4650,7 +4649,7 @@ var APP_BUILD = '20261215-136';
                 <div id="fmFormPanel" class="hidden">
                     <div class="bg-white p-6 rounded-xl shadow" style="max-width:680px;">
                         <div style="display:flex;align-items:center;gap:12px;margin-bottom:20px;">
-                            <button onclick="cancelEditFieldMaintRound()" style="padding:6px 14px;border-radius:8px;border:1px solid #D1FAE5;background:#F0FDF4;color:#1B5E20;font-size:13px;font-weight:600;cursor:pointer;font-family:Inter,sans-serif;">← Back</button>
+                            <button type="button" onclick="cancelEditFieldMaintRound()" class="mtp-back-btn mtp-back-inline" aria-label="Back"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="#1F2937" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
                             <h3 class="text-xl font-bold" id="fmFormTitle">Add Maintenance Round</h3>
                         </div>
                         <p class="text-sm text-green-700 mb-4">Define maintenance rounds for field activities. Each round specifies the blocks involved and relevant notes.</p>
@@ -4724,7 +4723,7 @@ var APP_BUILD = '20261215-136';
                 <div id="ciFormPanel" class="hidden">
                     <div class="bg-white p-6 rounded-xl shadow" style="max-width:680px;">
                         <div style="display:flex;align-items:center;gap:12px;margin-bottom:20px;">
-                            <button onclick="cancelEditChemIngredient()" style="padding:6px 14px;border-radius:8px;border:1px solid #D1FAE5;background:#F0FDF4;color:#1B5E20;font-size:13px;font-weight:600;cursor:pointer;font-family:Inter,sans-serif;">← Back</button>
+                            <button type="button" onclick="cancelEditChemIngredient()" class="mtp-back-btn mtp-back-inline" aria-label="Back"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="#1F2937" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
                             <h3 class="text-xl font-bold" id="ciFormTitle">🧪 Add Chemical Ingredient</h3>
                         </div>
                         <p class="text-xs text-green-700 mb-4">Define active ingredients and link them to chemical items. Set the maximum dosage rate per Ha for monitoring over-application.</p>

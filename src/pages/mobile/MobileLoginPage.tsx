@@ -62,9 +62,23 @@ export function MobileLoginPage() {
     setError('');
     setBusy(true);
     try {
-      // An OPIS PRO email (not the Super Admin): checked with OPIS PRO, same button
+      // An OPIS PRO email: checked with OPIS PRO, same button.
+      // The Super Admin email is checked with its own password first; if that is not it,
+      // with OPIS PRO like everyone else (the same person's OPIS PRO password works too).
       const typed = userId.trim().toLowerCase();
-      if (typed.includes('@') && typed !== SUPER_ADMIN_EMAIL && !isDemo) {
+      if (typed === SUPER_ADMIN_EMAIL && !isDemo && password) {
+        try {
+          await signIn(userId, password);
+          const me = await portalMe();
+          if (me) previewWorkerFromAdmin(me);
+          navigate('/m/home', { replace: true });
+          return;
+        } catch (ex) {
+          if (!(ex instanceof Error && ex.message === 'err_wrong')) throw ex; // e.g. no signal: say so
+          // not the Super Admin password: try it as the OPIS PRO password below
+        }
+      }
+      if (typed.includes('@') && !isDemo) {
         if (!password) { setError(t('err_empty_pw')); return; }
         const r = await signInWithOpisproPassword(typed, password);
         if (r.ok && r.h) { navigate('/opispro?h=' + encodeURIComponent(r.h), { replace: true }); return; }
